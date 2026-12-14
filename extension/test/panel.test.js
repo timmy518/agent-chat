@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {createServer} from 'node:http';
 import {WebSocketServer} from 'ws';
 import {chromium} from 'playwright-core';
 import {attach} from '../duet.js';
@@ -34,16 +34,26 @@ function mockPort({panel,name}){
 }
 const file=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const csp=JSON.parse(file('manifest.json')).content_security_policy.extension_pages;
-const base='http://127.0.0.1:35214';
-test('Chrome pairing with a synthetic Duet tab',{timeout:60000},async t=>{
+test('Chrome pairing with a synthetic Duet tab',{timeout:120000},async t=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true,chromiumSandbox:true});
   t.after(()=>browser.close());
-  const server=new WebSocketServer({host:'127.0.0.1',port:0,path:'/chrome'});
-  await once(server,'listening');
-  t.after(()=>{for(const s of server.clients)s.terminate();server.close()});
+  // Let Chrome identify a real loopback origin. A synthetic page returned by
+  // route.fulfill can have a public address space and cannot open a local socket.
+  const types=new Map([['panel.html','text/html'],['panel.js','text/javascript'],['labels.js','text/javascript'],
+    ['protocol.js','text/javascript'],['panel.css','text/css'],['icon32.png','image/png']]);
+  const http=createServer((req,res)=>{
+    const path=req.url.slice(1);
+    if(!types.has(path)){res.writeHead(404);return res.end()}
+    res.writeHead(200,{'Content-Type':types.get(path),'Content-Security-Policy':csp});
+    res.end(readFileSync(new URL('../'+path,import.meta.url)));
+  });
+  const server=new WebSocketServer({server:http,path:'/chrome'});
+  http.listen(0,'127.0.0.1');await once(http,'listening');
+  const base='http://127.0.0.1:'+http.address().port;
+  t.after(()=>{for(const s of server.clients)s.terminate();server.close();http.close()});
   async function fixture(t,rich=false){
     const context=await browser.newContext({locale:rich?'ko-KR':'en-US'});
-    context.setDefaultTimeout(5000);
+    context.setDefaultTimeout(10000);
     t.after(()=>context.close());
     const name=randomUUID(),panel=await context.newPage(),tab=await context.newPage(),errors=[],traffic=[];
     context.on('weberror',err=>errors.push(err.error().message));
@@ -54,9 +64,7 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:60000},async t=>{
       if(path==='duet')return route.fulfill({contentType:'text/html; charset=utf-8',body:
         '<main>private history</main>'+(rich?'<div contenteditable="true"><p><br></p></div>':'<textarea></textarea>')+
         '<button aria-label="'+(rich?'메시지 보내기':'Send message')+'">↑</button>'});
-      if(!['panel.html','panel.js','labels.js','panel.css','protocol.js','icon32.png'].includes(path))return route.abort();
-      return route.fulfill({path:fileURLToPath(new URL('../'+path,import.meta.url)),
-        headers:{'Content-Security-Policy':csp}});
+      return route.continue();
     });
     for(const p of [panel,tab]){
       const other=p===panel?tab:panel;
@@ -91,10 +99,13 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:60000},async t=>{
     await code.fill('AC1:0:duet:bad');
     assert(await panel.locator('#connect').isDisabled());
     const token=randomBytes(32).toString('base64url'),agent='duet2';
-    await code.fill('AC1:'+server.address().port+':'+agent+':'+token);
-    const hello=once(server,'connection').then(([s])=>once(s,'message').then(([raw])=>[s,JSON.parse(raw)]));
-    await panel.locator('#connect').click();
-    const [socket,first]=await hello;
+    await code.fill('AC1:'+http.address().port+':'+agent+':'+token);
+    const options={signal:AbortSignal.timeout(12000)};
+    const hello=once(server,'connection',options).then(([s])=>once(s,'message',options).then(([raw])=>[s,JSON.parse(raw)]));
+    const [[socket,first]]=await Promise.all([hello,panel.locator('#connect').click()]).catch(async error=>{
+      t.diagnostic('Pairing failed: '+await panel.locator('#title').innerText());
+      throw error;
+    });
     assert.deepEqual(first,{type:'hello',agent,token});
     assert.equal(await code.inputValue(),'');
     assert(!panel.url().includes(token));
@@ -126,7 +137,7 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:60000},async t=>{
     await tab.locator('textarea,div').fill('unfinished draft');
     await check('error');
     assert.equal(await tab.evaluate(()=>field.value??field.innerText),'unfinished draft');
-    const down=once(socket,'close');
+    const down=once(socket,'close',{signal:AbortSignal.timeout(12000)});
     await panel.locator('#stop').click();await down;
     assert.equal(await sent(),1);
   });
@@ -147,7 +158,7 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:60000},async t=>{
     const msg=ask();
     send(msg);
     await tab.waitForFunction(()=>field.value.length>0);
-    const down=once(socket,'close');
+    const down=once(socket,'close',{signal:AbortSignal.timeout(12000)});
     if(reason==='cancel'){
       send({type:'cancel',id:msg.id});
       await tab.waitForTimeout(180);

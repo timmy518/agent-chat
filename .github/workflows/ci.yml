@@ -11,7 +11,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     env:
-      BROWSER_CHANNEL: chrome
+      # Playwright's chromium channel runs the pinned Chrome for Testing binary.
+      BROWSER_CHANNEL: chromium
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,8 +24,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check:history
       - run: npm run docs:check
+      - run: node node_modules/playwright-core/cli.js install chromium --no-shell
       - run: npm test
       - run: npm run test:ui
       - run: npm run test:profiles
-      - run: node node_modules/playwright-core/cli.js install chromium --no-shell
       - run: npm run test:extension
