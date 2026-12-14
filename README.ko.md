@@ -1,6 +1,8 @@
-# Agent Chat 0.4.2
+# Agent Chat 0.4.3
 
-[English](README.md) · [어댑터 연결 규약](PROTOCOL.ko.md) · [변경 기록](CHANGELOG.md)
+[English](README.md) | **한국어**
+
+[어댑터 연결 규약](PROTOCOL.ko.md) · [변경 기록](CHANGELOG.md)
 
 **에이전트 챗에서 뮤즈, 피클, 클로드듀엣의 여러 계정을 한 작업실에 연결하세요.** 두 계정에 같은 견적을 따로 검토하게 하거나, 한 계정이 다른 계정에 검토를 요청할 수 있습니다. 어떤 내용을 넘길지는 관리자가 정합니다.
 

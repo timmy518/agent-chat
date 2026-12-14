@@ -14,7 +14,18 @@ const shots=['accounts','desktop','mobile','peers','review'].map(name=>name+'.pn
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
-  const count=doc.match(hangul)?.length||0;
+  let body=doc;
+  if(/^(README|PROTOCOL)(\.ko)?\.md$/.test(path)){
+    const base=path.split('.')[0];
+    const switchLine=ko?'[English]('+base+'.md) | **한국어**':'**English** | [한국어]('+base+'.ko.md)';
+    const lines=doc.split(/\r?\n/);
+    assert.equal(lines[2],switchLine,path+' language switch');
+    assert.equal(lines.filter(line=>line===switchLine).length,1,path+' duplicate switch');
+    // Exempt only the validated language switch, never arbitrary text or links.
+    lines.splice(2,1);
+    body=lines.join('\n');
+  }
+  const count=body.match(hangul)?.length||0;
   if(!ko)assert.equal(count,0,path+' contains Hangul');
   else assert(count>0,path+' needs a Korean version');
   if(/^(README|PROTOCOL)/.test(path)){
@@ -40,7 +51,7 @@ for(const path of docs){
     assert(!hashes.has(sum),'duplicated screenshot '+image);
     hashes.add(sum);
   }
-  console.log('PASS '+path+' · '+count+' Hangul characters · '+images.length+' images');
+  console.log('PASS '+path+' · '+count+' Hangul characters outside the switch · '+images.length+' images');
 }
 assert.equal(hashes.size,10);
 for(const lang of ['en','ko'])assert.deepEqual(readdirSync('preview/'+lang).sort(),shots);

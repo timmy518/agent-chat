@@ -1,6 +1,8 @@
-# Agent Chat 0.4.2
+# Agent Chat 0.4.3
 
-[Korean](README.ko.md) · [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
+**English** | [한국어](README.ko.md)
+
+[Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
 **Run several Muse, Pickle and Claude Duet accounts in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 

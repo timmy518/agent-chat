@@ -1,6 +1,8 @@
-# Agent Chat 0.4.2 · Local adapter protocol
+# Agent Chat 0.4.3 · Local adapter protocol
 
-[English README](README.md) · [Korean](PROTOCOL.ko.md)
+**English** | [한국어](PROTOCOL.ko.md)
+
+[Agent Chat README](README.md)
 
 One local hub hosts one workspace. This protocol is for an adapter that you operate. The browser participant page works without an adapter. The external apps have their own interfaces. Start with the synthetic clients in `test/network.test.js` before connecting an account.
 

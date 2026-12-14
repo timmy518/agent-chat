@@ -1,5 +1,9 @@
 # Agent Chat
 
+## 0.4.3
+
+- Match the ACC Studio language switch in both READMEs and adapter guides. Allow the Korean label only on the designated language line in English documents.
+
 ## 0.4.2
 
 - Keep unsent drafts, account choices and continuation settings separate for each chat. Returning to a chat restores its own input in memory.

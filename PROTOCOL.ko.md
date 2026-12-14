@@ -1,6 +1,8 @@
-# Agent Chat 0.4.2 · 로컬 어댑터 계약
+# Agent Chat 0.4.3 · 로컬 어댑터 계약
 
-[한국어 사용법](README.ko.md) · [English](PROTOCOL.md)
+[English](PROTOCOL.md) | **한국어**
+
+[에이전트 챗 사용법](README.ko.md)
 
 이 규약은 사용자 소유의 어댑터와 독립 허브 사이에서 쓴다. 외부 서비스가 이 형식을 기본 지원한다고 가정하지 않는다. 허브 하나가 방 하나를 맡는다. 계정 연결 전에 `test/network.test.js`의 로컬 클라이언트로 검증할 수 있다.
 
