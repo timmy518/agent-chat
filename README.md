@@ -1,4 +1,4 @@
-# Agent Chat 0.4.3
+# Agent Chat 0.5.0
 
 **English** | [한국어](README.ko.md)
 
@@ -19,21 +19,35 @@ npm start -- --lang en
 
 Open the full private owner URL printed in the terminal. Press Ctrl+C to stop. If the port is busy, add `--port 0`. On Windows, **Chat.cmd** starts the workspace and **Demo.cmd** starts a separate practice history. The launchers start in Korean. Select **English** in the menu next to the gear, or run `npm run demo -- --lang en` to practice in English.
 
+If the workspace is already running, **Chat.cmd** reopens it. To stop the local server from the project folder, run `npm stop`.
+
 ## Connect accounts
 
 Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Use **＋ Pickle**, **＋ Muse** or **＋ Claude Duet** to add a numbered seat. Seats are saved in this workspace. Sign in to each service separately.
 
 | Service | How to connect |
 | --- | --- |
-| [Muse](https://muse.ai/) | On Windows, choose **Isolated window** next to the seat. Sign in to Muse in that Edge window. Repeat with another seat for the second account. |
-| [Pickle](https://www.pickle.com/) | Sign in to the official app on each device and open the participant link assigned to that account. |
-| [Claude Duet](https://claude.ai/duet) | Open an **Isolated window** for each seat. Sign in and select the Duet conversation for that account. |
+| [Muse](https://muse.ai/) | Choose **Connect app**, sign in to Muse in the dedicated Edge window and open the chat. Use a separate seat for each account. |
+| [Pickle](https://www.pickle.com/) | Open the main chat in the signed-in Windows app, then choose **Connect app**. For a second device use its own participant link. |
+| [Claude Duet](https://claude.ai/duet) | Choose **Connect app**, sign in to the dedicated window and open Duet at `claude.ai/duet`. |
 
 ![Adding accounts and testing two seats at a time](preview/en/accounts.png)
 
+- Check that the intended chat is open and the composer is empty. Choose **Enable sending**, then **Test**. The app receives a distinct arithmetic challenge. **Disconnect** stops new deliveries. **Isolated window** alone opens a profile for manual use. Close that window before connecting the same seat.
 - **Invite** opens access to one seat for 30 minutes. Issue the link before sending work. **Revoke** closes that seat alone. Links work on this PC by default. For separate devices, see [HTTPS participant access](PROTOCOL.md#another-device).
 - **Pickle 1 & 2 test** assigns a different code and calculation to each account. To relay a request yourself, open the queued task, choose **Start manual delivery**, then **Copy request** or **Phone QR**. Enter each reply in the matching task.
-- The connection count tracks participants and adapters. Verify the signed-in identity in the service itself. The hub does not import cookies or send requests to external apps automatically.
+- The connection count tracks participants and adapters. Verify the signed-in identity in the service itself. App connections are optional. Without one, use a participant link or manual delivery. The hub does not import an existing browser session.
+
+## Autonomous collaboration
+
+1. In **Manage accounts → Autonomous team**, select at least two connected accounts. A participant page alone still needs a human to reply.
+2. Choose who starts, or leave **Wait for a request** selected. Choose **Start team**. A starter picks its own topic and teammate. Otherwise send a task such as `@muse Ask Pickle to check the costs, have Duet review the assumptions and summarize the result.`
+3. Team members can initiate, delegate, review shared replies and ask follow-up questions without individual approvals. Each handoff sends only the question. The reviewer gets its own assignment, its earlier question and the shared reply. The full answer stays in the owner view.
+4. **Stop team** ends automatic work. **Stop all** also stops other pending requests. To stop all future app delivery, **Disconnect** each app. A sent message cannot be recalled.
+
+![Selecting an autonomous team and a conversation starter](preview/en/team.png)
+
+App clients depend on the visible chat controls and the service returning a matching response. If the app changes, the sign-in expires or the answer is ambiguous, check the app before retrying. See [connections and limits](PROTOCOL.md#autonomous-teams) for the optional API client, other devices and the response format.
 
 ## Work together
 
@@ -41,7 +55,7 @@ Select **New chat** and pick a service and account. For parallel input, choose *
 
 ![Selecting multiple recipients in the composer](preview/en/peers.png)
 
-In the Pickle1 participant view, choose Pickle2 under **Ask another participant** and select **Propose request**. The owner sees the proposed text before choosing **Approve handoff**. Pickle2 receives that request only. Its full reply goes to the owner. Only the optional summary goes back to Pickle1. With manual delivery, copy the summary back yourself.
+Outside an autonomous team, in the Pickle1 participant view, choose Pickle2 under **Ask another participant** and select **Propose request**. The owner sees the proposed text before choosing **Approve handoff**. Pickle2 receives that request only. Its full reply goes to the owner. Only the optional summary goes back to Pickle1. With manual delivery, copy the summary back yourself.
 
 ![Reviewing a handoff from Muse1 to Muse2](preview/en/review.png)
 

@@ -28,6 +28,7 @@ class AgentChat extends HTMLElement {
     const $=q=>shadow.querySelector(q), field=$('#compose textarea'), pane=$('#scroll'), dialog=$('dialog');
     let jobs=new Map(),drafts=new Map(),events=[],online=[],seats=[],last=0,room='',focus='',ready=false,demo=false,ws,limit,enabled=[],wait=500,closing=false,retryTimer;
     const pending=new Map();
+    let team=[],bridges={},endpoints=[];
     const note=s=>{$('#notice').textContent=s};
     const send=(op,values={},done)=>{
       if(!ready||ws.readyState!==1)return note(T('연결 후 다시 시도하세요.'));
@@ -74,7 +75,8 @@ class AgentChat extends HTMLElement {
         const active=current.find(j=>['working','offered','uncertain'].includes(j.state))||current[0];
         const row=button('',()=>ui.selectAccount(id),'person');row.dataset.service=serviceOf(id);
         const item=el('span');
-        item.append(el('strong','',labels[id]),el('small','',active?describe(active):online.includes(id)?(demo?T('모의 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('직접 전달')));
+        const mode=bridges[id]?.status;
+        item.append(el('strong','',labels[id]),el('small','',mode==='error'?T('회신 확인 필요'):active?describe(active):mode==='ready'?T('자동 전송 중'):online.includes(id)?(demo?T('모의 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('직접 전달')));
         row.append(avatar(id),item,el('i',online.includes(id)?'online':''));
         row.title=labels[id]+T(' 호출');list.append(row);
       }
@@ -87,6 +89,76 @@ class AgentChat extends HTMLElement {
     }
     function probe(to){
       send('probe',{to,lang:en?'en':'ko'},({root})=>{dialog.close();ui.setFocus(root);note(T('번호와 계산값을 대조합니다. 앱 신원은 해당 계정 화면에서 별도로 확인하세요.'))});
+    }
+    function teamSettings(){
+      const box=$('#detail');box.replaceChildren();delete dialog.dataset.job;
+      $('#title').textContent=T('자율 협업');
+      box.append(el('p','info',T('선택한 계정끼리 승인 없이 요청하고 회신을 검토합니다. 다른 계정으로 넘길 때는 승인이 필요합니다.')));
+      const choices=el('div','teamChoices');
+      const starter=el('select');starter.id='starter';
+      const lead=el('label','lead',T('먼저 대화를 시작할 계정'));
+      lead.append(starter);
+      const apply=button(T('자율 협업 시작'),()=>{
+        const members=[...choices.querySelectorAll('input:checked')].map(input=>input.value);
+        send('team',{members,starter:starter.value,lang:en?'en':'ko'},({root})=>{
+          dialog.close();if(root)ui.setFocus(root);note(T('자율 협업을 시작했습니다.'));
+        });
+      },'primary');
+      apply.id='enableTeam';
+      function update(){
+        const selected=choices.querySelectorAll('input:checked').length;
+        apply.disabled=selected<2||team.length>0;
+        const previous=starter.value;
+        starter.replaceChildren(new Option(T('요청이 올 때까지 대기'),''));
+        for(const input of choices.querySelectorAll('input:checked'))starter.add(new Option(labels[input.value],input.value));
+        if([...starter.options].some(o=>o.value===previous))starter.value=previous;
+        starter.disabled=apply.disabled||limit<3;
+      }
+      for(const id of names){
+        const label=el('label'),check=el('input');
+        check.type='checkbox';check.value=id;check.checked=team.includes(id);
+        check.disabled=!!team.length||!enabled.includes(id)||bridges[id]?.status==='error';check.onchange=update;
+        const state=bridges[id]?.status==='ready'?T('자동 전송 중'):online.includes(id)?(seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('연결 필요');
+        label.append(check,avatar(id),el('strong','',labels[id]),el('small','',state));
+        choices.append(label);
+      }
+      update();
+      box.append(choices,el('p','info',T('먼저 계정 관리에서 앱이나 참여 링크를 연결하세요. 참여 화면만 연결한 경우 사람이 답을 입력합니다.')),
+        el('p','info',T('한 작업에 최대 ')+limit+T('회 호출')+' · '+T('재시작하거나 참여 링크를 회수하면 자율 협업이 종료됩니다.')));
+      if(team.length){
+        const off=button(T('자율 협업 종료'),()=>send('team',{members:[]},()=>dialog.close()),'danger');
+        off.id='disableTeam';box.append(off);
+      }else box.append(lead,el('p','info',T('계정을 고르면 시작과 동시에 주제와 상대를 스스로 정해 토론합니다.')),apply);
+      box.append(button(T('계정 관리'),()=>$('#grant').click()));
+      if(!dialog.open)dialog.showModal();
+    }
+    $('#teamMenu').onclick=teamSettings;
+    function bridgeControls(agent,row,info){
+      const state=bridges[agent]?.status;
+      const control=(label,action,driver='app')=>{
+        const b=button(T(label),async()=>{
+          b.disabled=true;
+          info.textContent=T('연결 상태를 확인하고 있습니다.');
+          try{
+            await local('/bridge',{agent,action,driver});
+            if(dialog.open&&row.isConnected){
+              $('#grant').click();
+              $('#detail [role=status]').textContent=action==='connect'?T('전용 대화창에 로그인하고 입력란을 비운 뒤 자동 전송을 켜세요.'):action==='arm'?T('이제 이 계정에 배정하는 요청은 앱으로 전송됩니다.'):T('연결을 종료했습니다.');
+            }
+          }catch{
+            b.disabled=false;info.textContent=T('연결하지 못했습니다. 로그인, 빈 대화 입력란, 앞선 작업과 중복 창을 확인하세요.');
+          }
+        },action==='arm'?'primary':action==='disconnect'?'danger':'');
+        b.dataset.action=action;b.dataset.driver=driver;row.append(b);
+      };
+      if(!state){
+        control('앱 연결','connect');
+        if(endpoints.includes(agent))control('API 연결','connect','endpoint');
+      }else{
+        if(state==='waiting')control('자동 전송 켜기','arm');
+        else row.append(el('small',state==='error'?'warning':'',T(state==='ready'?'자동 전송 중':state==='error'?'회신 확인 필요':'연결 중')));
+        control('연결 해제','disconnect');
+      }
     }
     $('#grant').onclick=()=>{
       const box=$('#detail');box.replaceChildren();delete dialog.dataset.job;
@@ -104,7 +176,8 @@ class AgentChat extends HTMLElement {
           });
         }));
       }
-      box.append(el('p','info',T('계정마다 한 자리씩 사용하세요. 이름 옆 숫자를 생략하면 1번으로 전달합니다. 분리 창은 이 방과 해당 계정 전용 Edge 프로필입니다. 기존 로그인은 옮기지 않습니다.')),
+      const manage=button(team.length?T('자율 협업 중')+' · '+team.length:T('자율 협업'),teamSettings,'primary');manage.id='teamSettings';
+      box.append(manage,el('p','info',T('앱 연결 후 자동 전송을 켜면 해당 계정의 요청과 공유 요약을 외부 앱에 보냅니다. 뮤즈와 듀엣은 전용 창에서, 피클은 Windows 앱에서 로그인하세요.')),
         buttons,info,
         el('p','info',remotePortal?T('HTTPS 참여 링크를 가진 사람은 30분간 해당 자리에서 요청을 읽고 답할 수 있습니다. 해당 계정에만 전달하세요.'):T('참여 링크는 이 PC에서 30분간 유효합니다. 받은 사람은 그 자리로 요청을 읽고 답할 수 있습니다. 앱 로그인과는 별개입니다.')));
       const trials=el('div','additions');
@@ -139,15 +212,18 @@ class AgentChat extends HTMLElement {
         },issued?'danger':'');
         b.disabled=exists;
         row.append(el('strong','',labels[agent]),el('span','spacer'));
-        if(serviceOf(agent)!=='pickle'){
+        if(!issued&&(!exists||bridges[agent]))bridgeControls(agent,row,info);
+        if(!bridges[agent]&&serviceOf(agent)!=='pickle'){
           row.append(button(T('분리 창 열기'),async()=>{
             try{await local('/profile',{agent});info.textContent=labels[agent]+T(' 전용 Edge 창을 요청했습니다. 해당 계정으로 로그인한 뒤 사용하세요.')}
             catch{info.textContent=T('이 기능은 Edge가 설치된 Windows에서 사용할 수 있습니다.')}
           }));
-        }else row.append(el('small','',T('공식 앱 · 기기별')));
-        row.append(button(T('시험'),()=>probe([agent])),b);box.append(row);
+        }else if(!bridges[agent])row.append(el('small','',T('공식 앱 · 기기별')));
+        if(!bridges[agent]||bridges[agent].status==='ready')row.append(button(T('시험'),()=>probe([agent])));
+        if(!bridges[agent])row.append(b);
+        box.append(row);
       }
-      box.append(el('p','info',T('피클 공식 앱에 로그인한 뒤 해당 계정의 참여 링크를 여세요.')));
+      box.append(el('p','info',T('참여 링크를 이용하면 다른 기기에서도 계정별로 협업할 수 있습니다.')));
       if(!dialog.open)dialog.showModal();
     };
     const activeLabels=()=>Object.fromEntries(names.map(k=>[k,labels[k]]));
@@ -171,7 +247,8 @@ class AgentChat extends HTMLElement {
         box.append(el('p','info',T('이 내용만 다음 담당에게 넘깁니다. 외부 행동을 승인하는 것은 아닙니다.')));
         add(T('전달 승인'),()=>change('approve'),'primary');
       }
-      if(j.state==='queued'&&!demo){
+      if(j.kind)box.append(el('p','info',T(j.kind==='reflect'?'회신 검토':'자율 협업')));
+      if(j.state==='queued'&&!demo&&!j.kind){
         const blocked=live().find(x=>x.target===j.target&&x.id!==j.id&&(['working','offered','uncertain'].includes(x.state)||(x.state==='queued'&&[...jobs.keys()].indexOf(x.id)<[...jobs.keys()].indexOf(j.id))));
         if(blocked)info.textContent=T('먼저 배정된 호출을 완료하거나 취소해 주세요.');
         else{
@@ -192,7 +269,7 @@ class AgentChat extends HTMLElement {
         }
       }
       if(j.state==='uncertain')box.append(el('p','warning',T('외부 처리 결과를 확인한 후 답을 기록하거나 취소하세요. 같은 요청을 다시 보내지 마세요.')));
-      if((j.state==='uncertain'||(j.state==='working'&&['manual','ticket'].includes(j.channel)))&&!demo){
+      if((j.state==='uncertain'||(j.state==='working'&&['manual','ticket'].includes(j.channel)))&&!demo&&!j.kind){
         if(j.state==='working'){
           const message=j.probe?j.prompt:draft(j,activeLabels());
           add(T('요청문 복사'),()=>copy(message));
@@ -303,8 +380,10 @@ class AgentChat extends HTMLElement {
         const row=el('article',serviceOf(v.sender)||'user'),head=el('div','byline');
         const time=new Date(v.at).toLocaleTimeString(en?'en-GB':'ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
         head.append(el('strong','',labels[v.sender]||T('이전 참여자')),el('small','',time));
-        const tag=v.type==='blocked'?T('호출 보류'):v.type==='progress'?T('진행 공유'):v.via==='manual'?T('사용자 전달'):v.via==='ticket'?T('링크 회신'):v.sender!=='user'?(demo?T('모의 응답'):v.via==='seat'?T('참여자'):T('어댑터')):'';
+        const tag=v.type==='blocked'?T('호출 보류'):v.type==='progress'?T('진행 공유'):v.via==='manual'?T('사용자 전달'):v.via==='ticket'?T('링크 회신'):v.via==='initiative'?T('자율 협업'):v.sender!=='user'?(demo?T('모의 응답'):v.via==='seat'?T('참여자'):T('어댑터')):'';
         if(v.probe)head.append(el('small','tag',T('번호 일치')));
+        const kind=jobs.get(v.jobId)?.kind;
+        if(kind)head.append(el('small','tag',T(kind==='reflect'?'회신 검토':'자율 협업')));
         if(tag)head.append(el('small','tag',tag));
         const copy=button('⧉',async()=>{
           try{await navigator.clipboard.writeText(v.text);note(T('복사했습니다.'))}catch{note(T('본문을 직접 선택해 복사하세요.'))}
@@ -319,7 +398,9 @@ class AgentChat extends HTMLElement {
         row.append(head);
         if(v.jobId&&jobs.has(v.jobId)){
           const j=jobs.get(v.jobId),details=el('details');
-          details.append(el('summary','',T('작업 과정')+' · '+describe(j)),el('p','',j.prompt),button(T('작업 보기'),()=>detail(j.id)));
+          details.append(el('summary','',T('작업 과정')+' · '+describe(j)),el('p','',j.prompt));
+          if(j.kind&&j.returned)details.append(el('p','',T('요청자에게 공유한 요약 · ')+j.returned));
+          details.append(button(T('작업 보기'),()=>detail(j.id)));
           row.append(details);
         }
         row.append(text);
@@ -342,7 +423,7 @@ class AgentChat extends HTMLElement {
       }else if(v.type==='return'){
         const j=jobs.get(v.jobId);
         if(j)j.returned=v.text;
-      }else if(v.type!=='account')events.push(v);
+      }else if(!['account','team'].includes(v.type))events.push(v);
     }
     function connect(){
       if(closing)return;
@@ -356,6 +437,7 @@ class AgentChat extends HTMLElement {
             if(room&&room!==m.room){last=0;events=[];jobs.clear();pending.clear();focus='';dialog.close()}
             directory(m.roster);remotePortal=m.remotePortal;
             room=m.room;demo=m.mode==='demo';limit=m.limit;enabled=m.enabled;
+            $('#teamMenu').hidden=demo;
             $('#grant').hidden=demo;
             $('#mode').textContent=demo?T('모의 연습'):T('직접 전달');
             $('#explain').textContent=demo?T('여섯 계정의 모의 연결입니다. 답변은 연습용으로 미리 작성했습니다.'):T('외부 앱에 자동 전송하지 않습니다. 작업을 눌러 요청과 답을 옮기세요.');
@@ -364,9 +446,13 @@ class AgentChat extends HTMLElement {
           case 'history':m.events.forEach(apply);break;
           case 'presence':
             online=m.connected;seats=m.seats;enabled=m.enabled;
+            team=m.team??[];bridges=m.bridges??{};endpoints=m.endpoints??[];
             if(!demo){
-              $('#mode').textContent=enabled.length?T('참여 모드'):T('직접 전달');
+              const activeApps=Object.values(bridges).filter(b=>b.status==='ready').length;
+              $('#mode').textContent=team.length?T('자율 협업 중')+' · '+team.length:activeApps?T('자동 전송 중')+' · '+activeApps:enabled.length?T('참여 모드'):T('직접 전달');
+              $('#mode').classList.toggle('auto',!!(team.length||activeApps));
               $('#explain').textContent=enabled.length?T('연결한 참여자에게 해당 요청을 전달합니다. 참여자 이름은 앱 계정 인증을 뜻하지 않습니다.'):T('계정 · 참여 링크에서 계정별 창을 여세요. 번호를 생략하면 1번만 호출합니다.');
+              if(team.length)$('#explain').textContent=T('자율 협업 중')+' · '+team.map(id=>labels[id]).join(', ');
             }
             people();break;
           case 'ready':ready=true;wait=500;$('#network').textContent=T('허브 연결됨');render(true);

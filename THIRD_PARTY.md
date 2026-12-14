@@ -6,7 +6,7 @@ Agent Chat source is distributed under [Apache-2.0](LICENSE). Dependencies retai
 | --- | --- | --- |
 | [ws](https://github.com/websockets/ws) | WebSocket server | [MIT](https://github.com/websockets/ws/blob/master/LICENSE) |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | Offline QR rendering | MIT |
-| [playwright-core](https://github.com/microsoft/playwright) | Browser tests | Apache-2.0 |
+| [playwright-core](https://github.com/microsoft/playwright) | Dedicated browser connections and browser tests | Apache-2.0 |
 | [jsQR](https://github.com/cozmo/jsQR) | QR decoding in tests | Apache-2.0 |
 
 ## QR Code Generator for JavaScript

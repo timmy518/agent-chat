@@ -13,7 +13,7 @@ export const template=`
  <div class="drop"><button id="toolsBtn" data-menu="tools">도구 ▾</button>
   <div class="menu right" id="tools" hidden>
    <button id="showWork">작업 현황</button><button id="showAccounts">참여 계정</button>
-   <button id="invite" hidden>계정 관리</button><button id="lang">English</button>
+   <button id="invite" hidden>계정 관리</button><button id="teamMenu" hidden>자율 협업</button><button id="lang">English</button>
    <button id="stop">■ 전체 멈춰</button>
   </div></div>
  <button id="grant" title="계정 · 참여 링크" aria-label="계정 · 참여 링크" hidden>⚙</button>

@@ -10,7 +10,7 @@ assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','desktop','mobile','peers','review'].map(name=>name+'.png');
+const shots=['accounts','desktop','mobile','peers','review','team'].map(name=>name+'.png');
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
@@ -53,7 +53,7 @@ for(const path of docs){
   }
   console.log('PASS '+path+' · '+count+' Hangul characters outside the switch · '+images.length+' images');
 }
-assert.equal(hashes.size,10);
+assert.equal(hashes.size,shots.length*2);
 for(const lang of ['en','ko'])assert.deepEqual(readdirSync('preview/'+lang).sort(),shots);
 for(const master of ['README','PROTOCOL']){
   const sections=path=>read(path).match(/^## /gm)?.length;

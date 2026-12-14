@@ -12,6 +12,12 @@ if(opt.lang&&!['en','ko'].includes(opt.lang))throw Error('--lang en | ko');
 const en=opt.lang==='en';
 const data=resolve(opt.data||'data'),lock=join(data,'runtime.local.json');
 const read=()=>JSON.parse(readFileSync(lock,'utf8'));
+function openLocal({url,owner}){
+  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)||!/^[\w-]{43}$/.test(owner))throw Error('Invalid workspace address');
+  const link=url+(en?'/?lang=en#':'/#')+owner;
+  if(process.platform==='win32')spawn('rundll32.exe',['url.dll,FileProtocolHandler',link],{windowsHide:true});
+  else console.log(link);
+}
 if(cmd==='stop'){
   const {url,owner}=read();
   if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))throw Error('주소를 확인하세요.');
@@ -24,7 +30,15 @@ if(cmd==='stop'){
   mkdirSync(data,{recursive:true});
   if(existsSync(lock)){
     const prev=read();
-    try{process.kill(prev.pid,0);throw Error('이미 실행 중입니다. 다른 저장 폴더를 지정하거나 기존 방을 종료하세요.')}
+    try{
+      process.kill(prev.pid,0);
+      if(opt.open&&/^http:\/\/127\.0\.0\.1:\d+$/.test(prev.url)){
+        const health=await fetch(prev.url+'/health',{redirect:'error',signal:AbortSignal.timeout(2000)});
+        const h=await health.json();
+        if(health.ok&&h.ok&&h.mode===mode){openLocal(prev);process.exit(0)}
+      }
+      throw Error('이미 실행 중입니다. 다른 저장 폴더를 지정하거나 기존 방을 종료하세요.');
+    }
     catch(e){if(e.code!=='ESRCH')throw e}
     unlinkSync(lock);
   }
@@ -32,7 +46,9 @@ if(cmd==='stop'){
   write({});
   function clean(){if(existsSync(lock)&&read().pid===process.pid)unlinkSync(lock)}
   process.once('exit',clean);
-  const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,
+  const config=join(data,'connectors.local.json');
+  const connectors=!demo&&existsSync(config)?JSON.parse(readFileSync(config,'utf8').replace(/^\uFEFF/,'')):{};
+  const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,connectors,
     enabled:opt.agents?.split(',').filter(Boolean),limit:Number(opt.limit??8),portalPort:Number(opt['portal-port']??0),portalOrigin:opt['portal-origin'],onStop:clean});
   write({url:app.url,owner:app.owner,keys:app.keys});
   if(demo)demoClients(app);
@@ -40,12 +56,12 @@ if(cmd==='stop'){
   const local=app.url+(en?'/?lang=en#':'/#')+app.owner;
   console.log('Agent Chat');
   if(en){
-    console.log(demo?'Practice with simulated accounts.':'Manual mode. Copy requests to the corresponding app.');
+    console.log(demo?'Practice with simulated accounts.':'Open Accounts to connect apps and choose an autonomous team.');
     console.log('Private owner URL for this PC only\n'+local+'\nPress Ctrl+C to stop.');
   }else{
-    console.log(demo?'모의 연습 · 실제 앱에 보내지 않습니다.':'직접 전달 · 실제 앱에 자동 발송하지 않습니다.');
+    console.log(demo?'모의 연습 · 실제 앱에 보내지 않습니다.':'계정 관리에서 앱을 연결하고 자율 협업 계정을 선택하세요.');
     console.log('이 PC에서만 쓰는 관리 화면 (주소 공유 금지)\n'+local+'\nCtrl+C로 종료');
   }
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close());
-  if(opt.open&&process.platform==='win32')spawn('rundll32.exe',['url.dll,FileProtocolHandler',local],{windowsHide:true});
+  if(opt.open)openLocal(app);
 }

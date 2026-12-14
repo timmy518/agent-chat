@@ -46,6 +46,10 @@ export class Room {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS busy ON jobs(target) WHERE state IN ('offered','working','uncertain');
       CREATE INDEX IF NOT EXISTS thread ON jobs(root);
+      CREATE TABLE IF NOT EXISTS collaboration(
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, upstream TEXT, request TEXT NOT NULL, replyTo TEXT NOT NULL
+      );
+      CREATE TEMP TABLE team(id TEXT PRIMARY KEY);
     `);
     this.sql("INSERT OR IGNORE INTO meta VALUES ('mode',?)",mode);
     this.sql("INSERT OR IGNORE INTO meta VALUES ('id',?)",randomUUID());
@@ -55,6 +59,8 @@ export class Room {
     this.refreshRoster();
     this.enabled=new Set(mode==='demo'?Object.keys(this.roster):enabled);
     this.change(()=>{
+      // Consent belongs to the current connections, never to a recycled seat.
+      this.endTeam();
       for (const j of this.all("SELECT * FROM jobs WHERE state IN ('offered','working')")) {
         if (j.state==='offered') this.set(j,j.attempts>=3?'expired':'queued');
         else this.set(j,'uncertain','재시작 전에 수신한 호출입니다. 결과를 확인하세요.');
@@ -97,13 +103,24 @@ export class Room {
   }
   get(id){return this.one('SELECT * FROM jobs WHERE id=?',id)}
   isProbe(j){return !!this.one('SELECT 1 FROM probes WHERE job=?',j.id)}
-  view(j){const {pass,deadline,...v}=j;return {...v,probe:this.isProbe(j)}}
+  members(){return this.all('SELECT id FROM team ORDER BY rowid').map(r=>r.id)}
+  flow(j){return this.one('SELECT * FROM collaboration WHERE id=?',j.id)}
+  endTeam(){
+    this.sql('DELETE FROM team');
+    for(const j of this.all("SELECT * FROM jobs WHERE id IN (SELECT id FROM collaboration) AND state IN ('queued','offered','working','uncertain')")){
+      this.set(j,'cancelled','자율 협업을 종료했습니다.');
+    }
+  }
+  view(j){
+    const {pass,deadline,...v}=j,flow=this.flow(j);
+    return {...v,probe:this.isProbe(j),...(flow?{kind:flow.kind,replyTo:flow.replyTo}:{})};
+  }
   set(j,state,reason='',deadline=0,channel=j.channel){
     this.sql("UPDATE jobs SET state=?,deadline=?,channel=?,pass=CASE WHEN ?='working' THEN pass ELSE NULL END WHERE id=?",
       state,deadline,channel,state,j.id);
     this.event({type:'state',job:this.view(this.get(j.id)),reason});
   }
-  queue({root,parent=null,sender,targets,prompt,review=false,expected}){
+  queue({root,parent=null,sender,targets,prompt,review=false,expected,automatic=false,resume,initiative=false}){
     check(Array.isArray(targets)&&targets.length&&targets.every(id=>this.has(id)&&id!==sender),'수신자를 확인하세요.');
     check(validText(prompt),'요청은 1~4000자로 입력하세요.');
     const to=[...new Set(targets)];
@@ -114,10 +131,14 @@ export class Room {
     }
     const ids=[];
     for(const target of to) {
-      const id=randomUUID(),state=review?'review':'queued';
+      const id=randomUUID(),members=this.members();
+      const auto=automatic&&members.includes(target)&&(sender==='user'||members.includes(sender));
+      const state=review&&!auto?'review':'queued';
       this.sql('INSERT INTO jobs(id,root,parent,sender,target,prompt,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?)',
         id,root,parent,sender,target,prompt,state,this.now(),this.now()+86400000);
       if(expected)this.sql('INSERT INTO probes VALUES (?,?)',id,expected);
+      if(auto)this.sql('INSERT INTO collaboration VALUES (?,?,?,?,?)',id,initiative?'initiative':resume?'reflect':'request',
+        resume?resume.upstream:parent,resume?.request??prompt,resume?.replyTo??sender);
       this.event({type:'state',job:this.view(this.get(id)),reason:''});
       ids.push(id);
     }
@@ -137,6 +158,25 @@ export class Room {
   }
   perform(actor,c,via){
     const user=actor==='user';
+    if(c.op==='team'){
+      check(user&&this.mode==='manual');
+      const ids=c.members;
+      check(Array.isArray(ids)&&ids.length!==1&&new Set(ids).size===ids.length&&
+        ids.every(id=>this.has(id)&&this.enabled.has(id)),'연결할 계정을 두 개 이상 선택하세요.');
+      this.endTeam();
+      for(const id of ids)this.sql('INSERT INTO team VALUES (?)',id);
+      this.event({type:'team',members:ids});
+      if(c.starter){
+        check(ids.includes(c.starter)&&this.limit>=3,'먼저 말을 걸 참여자와 호출 한도를 확인하세요.');
+        const root=randomUUID(),en=c.lang==='en';
+        const prompt=en?'Choose a useful, non-personal discussion topic and one teammate. Ask them a specific question, then review the reply and summarize your conclusion. Use no prior chats or external tools.':
+          '개인정보나 기존 대화를 사용하지 말고, 함께 논의할 실용적인 주제와 동료 한 명을 직접 고르세요. 구체적인 질문을 보내고 회신을 검토해 결론을 정리하세요. 외부 도구는 사용하지 마세요.';
+        this.event({type:'post',root,sender:c.starter,text:en?'Team discussion':'자율 토론',targets:[],via:'initiative'});
+        const jobs=this.queue({root,sender:'user',targets:[c.starter],prompt,automatic:true,initiative:true});
+        return {members:ids,root,jobs};
+      }
+      return {members:ids};
+    }
     if(c.op==='addAccount'){
       check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service));
       let n=2;
@@ -186,7 +226,7 @@ export class Room {
       check(validText(text),'호출할 내용을 적어 주세요.');
       const root=randomUUID();
       this.event({type:'post',root,...context,sender:actor,text,targets,via:user?'user':via});
-      return {root,jobs:targets.length?this.queue({root,sender:actor,targets,prompt:text,review:!user}):[]};
+      return {root,jobs:targets.length?this.queue({root,sender:actor,targets,prompt:text,review:!user,automatic:true}):[]};
     }
     if (c.op==='stop'){
       check(user);
@@ -194,6 +234,7 @@ export class Room {
       for(const j of this.all("SELECT * FROM jobs WHERE state IN ('queued','review','offered','working','uncertain')")){
         if(!c.root||j.root===c.root){this.set(j,'cancelled','사용자 중지');n++}
       }
+      if(!c.root&&this.members().length){this.endTeam();this.event({type:'team',members:[]})}
       return {cancelled:n};
     }
     check(typeof c.job==='string');
@@ -208,7 +249,7 @@ export class Room {
       return {};
     }
     if(c.op==='take'){
-      check(user&&j.state==='queued'&&this.next(j.target)?.id===j.id,'앞선 요청을 먼저 처리하세요.');
+      check(user&&!this.flow(j)&&j.state==='queued'&&this.next(j.target)?.id===j.id,'앞선 요청을 먼저 처리하세요.');
       this.set(j,'working','직접 전달을 시작했습니다.',j.expires,'manual');
       return {};
     }
@@ -222,10 +263,14 @@ export class Room {
     const probe=this.one('SELECT expected FROM probes WHERE job=?',j.id);
     if(probe)check(c.op==='finish'&&typeof c.text==='string'&&c.text.trim().replace(/\s+/g,' ')===probe.expected&&
       !c.to?.length,'계정별 시험 번호와 계산 결과를 확인하세요. 시험에는 다음 담당을 지정할 수 없습니다.');
+    const flow=this.flow(j),replyTo=flow?.replyTo??j.sender;
+    if(flow)check(!user,'자율 협업 요청은 연결된 계정에서 처리하세요.');
+    const auto=!!flow&&!user&&via!=='ticket';
     if(c.share!=null&&c.share!==''){
-      check(j.sender!=='user'&&validText(c.share,2000)&&['progress','finish'].includes(c.op));
+      check(replyTo!=='user'&&validText(c.share,2000)&&['progress','finish'].includes(c.op));
       const assignedSeq=this.one("SELECT min(seq) n FROM log WHERE json_extract(payload,'$.job.id')=?",j.id).n;
-      this.event({type:'return',assigned:j.created,assignedSeq,root:j.root,jobId:j.id,sender:j.target,recipient:j.sender,text:c.share,stage:c.op,via:user?'manual':via});
+      this.event({type:'return',assigned:j.created,assignedSeq,root:j.root,jobId:j.id,sender:j.target,recipient:replyTo,
+        text:c.share,stage:auto&&c.to?.length?'progress':c.op,via:user?'manual':via});
     }
     if(c.op==='progress'){
       check(validText(c.text,1000));
@@ -237,8 +282,17 @@ export class Room {
     check(Array.isArray(to));
     this.event({type:'result',probe:!!probe,root:j.root,jobId:j.id,sender:j.target,text:c.text,via:user?'manual':via,targets:to});
     this.set(j,'done');
-    const jobs=to.length?this.queue({root:j.root,parent:j.id,sender:j.target,targets:to,prompt:c.prompt,
-      review:this.mode!=='demo'||user}):[];
+    // A delegate can ask a third party, then resume its own assignment. Only
+    // the final shared text returns up one level. Never bounce a return forever.
+    let jobs=[];
+    if(to.length){
+      jobs=this.queue({root:j.root,parent:j.id,sender:j.target,targets:to,prompt:c.prompt,
+        review:this.mode!=='demo'||user,automatic:auto});
+    }else if(auto&&c.share&&replyTo!=='user'){
+      const prior=flow.upstream?this.flow({id:flow.upstream}):null;
+      jobs=this.queue({root:j.root,parent:j.id,sender:j.target,targets:[replyTo],prompt:c.share,automatic:true,
+        resume:prior??{request:flow.request,replyTo:'user',upstream:null}});
+    }
     return {root:j.root,jobs};
   }
   next(target){
@@ -255,10 +309,31 @@ export class Room {
       return this.delivery(this.get(j.id));
     });
   }
-  delivery(j){return {probe:this.isProbe(j),job:j.id,root:j.root,parent:j.parent,from:j.sender,recipient:j.target,prompt:j.prompt,attempt:j.attempts}}
+  delivery(j){
+    const flow=this.flow(j);
+    const extra=flow?{kind:flow.kind,replyTo:flow.replyTo,request:flow.request,team:this.members(),
+      remaining:this.limit-this.one('SELECT count(*) n FROM jobs WHERE root=?',j.root).n,returnDepth:0}:{};
+    // A client should reserve enough budget to bring the result back through
+    // all outstanding reviewers before asking a further question.
+    for(let step=flow;step&&step.replyTo!=='user';step=step.upstream?this.flow({id:step.upstream}):null)
+      extra.returnDepth++;
+    if(flow?.kind==='reflect'){
+      // Restore just the question this recipient sent, even across a nested
+      // delegation. A grandchild's private prompt must never cross that boundary.
+      let child=this.get(j.parent);
+      while(this.flow(child)?.kind==='reflect'){
+        const next=this.get(child.parent);
+        child=this.get(this.flow(next).upstream);
+        check(child&&child.root===j.root);
+      }
+      check(child.sender===j.target);
+      extra.question=child.prompt;
+    }
+    return {probe:this.isProbe(j),job:j.id,root:j.root,parent:j.parent,from:j.sender,recipient:j.target,prompt:j.prompt,attempt:j.attempts,...extra};
+  }
   issue(id){
     const j=this.get(id);
-    check(j&&j.state==='queued'&&this.next(j.target)?.id===id,'이 호출은 링크를 만들 수 없습니다.');
+    check(j&&!this.flow(j)&&j.state==='queued'&&this.next(j.target)?.id===id,'이 호출은 링크를 만들 수 없습니다.');
     const secret=randomBytes(32).toString('base64url');
     this.change(()=>{
       this.sql('UPDATE jobs SET pass=? WHERE id=?',digest(secret),id);

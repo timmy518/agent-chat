@@ -18,8 +18,10 @@ function clear(){
 }
 function show(m){
   if(job?.job!==m.job)clear();
-  job=m;$('#next').disabled=m.probe;$('#answer button[value=progress]').hidden=m.probe;$('#parse').hidden=m.probe;$('#title').textContent=(names[m.from]||T('사용자'))+T('의 요청');
-  $('#request').textContent=m.prompt;$('#answer').hidden=false;$('#sharing').hidden=m.from==='user';
+  job=m;$('#next').disabled=m.probe;$('#answer button[value=progress]').hidden=m.probe;$('#parse').hidden=m.probe;
+  $('#title').textContent=(names[m.from]||T('사용자'))+T(m.kind==='reflect'?'의 회신':'의 요청');
+  $('#request').textContent=m.kind==='reflect'?[...new Set([m.request,m.question,m.prompt])].join('\n\n'):m.prompt;
+  $('#answer').hidden=false;$('#sharing').hidden=(m.replyTo??m.from)==='user';
 }
 function update(roster){
   names=localRoster(roster);
@@ -43,7 +45,7 @@ $('#parse').onclick=()=>{
 };
 $('#start').onsubmit=e=>{
   e.preventDefault();
-  send('post',{to:[$('#to').value],text:$('#ask').value},()=>{$('#ask').value='';status(T('호출을 제안했습니다. 사용자 승인을 기다립니다.'))});
+  send('post',{to:[$('#to').value],text:$('#ask').value},()=>{$('#ask').value='';status(T('호출을 등록했습니다. 자율 협업 대상 외에는 승인을 기다립니다.'))});
 };
 $('#next').onchange=()=>$('#proposal').hidden=!$('#next').value;
 $('#answer').onsubmit=e=>{

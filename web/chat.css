@@ -132,6 +132,15 @@ details p{white-space:pre-wrap;background:var(--bg);padding:6px 9px;margin:5px 0
 #targets label{font-size:12px;cursor:pointer;color:var(--color);padding:2px 0}
 #targets select{min-width:144px}
 #mode{margin-left:auto}
+#mode.auto{color:var(--accent);font-weight:bold}
+.teamChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(236px,100%),1fr));gap:8px;margin:14px 0}
+.teamChoices label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;cursor:pointer}
+.teamChoices label:has(:checked){border-color:var(--accent);background:var(--sel)}
+.teamChoices small{margin-left:auto}
+.teamChoices input{accent-color:var(--accent)}
+.teamChoices label:has(:disabled:not(:checked)){opacity:.65;cursor:default}
+.lead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--bright);margin-top:18px}
+.lead select{flex:1;min-width:170px;padding:6px}
 .delivery{margin:8px 9px;font-size:12px;color:var(--muted)}
 #stats,#network{white-space:nowrap}
 #notice{padding:2px 0 6px;color:var(--warn);font-size:12px;overflow-wrap:anywhere}
@@ -264,6 +273,7 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
  #filterButton{display:none}
  #place{display:none}
  .options .tabs{width:100%;justify-content:space-evenly}
- #mode{display:none}
+ #mode:not(.auto){display:none}
+ .choices:has(#mode.auto){flex-wrap:wrap}
  .foot{justify-content:space-between}
 }

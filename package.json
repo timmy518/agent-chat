@@ -1,6 +1,6 @@
 {
  "name": "agent-chat",
- "version": "0.4.3",
+ "version": "0.5.0",
  "license": "Apache-2.0",
  "private": true,
  "type": "module",
@@ -12,18 +12,18 @@
   "demo": "node cli.js demo",
   "stop": "node cli.js stop",
   "test": "node --test test/*.test.js",
-  "test:ui": "node test/browser.js && node test/studio.js",
+  "test:ui": "node test/web-client.js && node test/browser.js && node test/studio.js",
   "docs:shots": "node test/studio.js --shots",
   "docs:check": "node test/docs.js",
   "test:profiles": "node test/profiles.js",
   "check:history": "node test/history.js"
  },
  "dependencies": {
+  "playwright-core": "1.66.0",
   "qrcode-generator": "2.0.4",
   "ws": "8.23.2"
  },
  "devDependencies": {
-  "jsqr": "1.4.0",
-  "playwright-core": "1.66.0"
+  "jsqr": "1.4.0"
  }
 }

@@ -1,5 +1,12 @@
 # Agent Chat
 
+## 0.5.0
+
+- Add an owner-selected team. Its members can initiate a conversation, delegate to peers, review a reply, ask again or conclude under a shared call limit.
+- Add dedicated Muse and Claude Duet browser clients, Windows Pickle chat support, an optional chat completions endpoint and a participant client for another device.
+- Separate connection setup from sending. Match app replies by request, stop on ambiguous outcomes and drop late replies after cancellation. Team permissions expire when the hub restarts.
+- Cover nested calls, account isolation, invitation revocation, error handling and both interface languages.
+
 ## 0.4.3
 
 - Match the ACC Studio language switch in both READMEs and adapter guides. Allow the Korean label only on the designated language line in English documents.

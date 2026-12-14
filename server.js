@@ -4,6 +4,8 @@ import {randomBytes} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 import {Room,check} from './core.js';
 import {openProfile} from './profiles.js';
+import {createBridges} from './bridge.js';
+import {openClient} from './clients.js';
 
 const key=()=>randomBytes(32).toString('base64url');
 
@@ -40,7 +42,7 @@ function send(s,p){
   if(s.bufferedAmount>4*1024*1024){s.terminate();return}
   s.send(JSON.stringify(p));
 }
-export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile}={}){
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient}={}){
   if(portalOrigin){
     const origin=new URL(portalOrigin);
     check(mode==='manual'&&origin.protocol==='https:'&&origin.origin===portalOrigin&&Number.isInteger(portalPort)&&portalPort>0,
@@ -51,9 +53,14 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const workers=new Map(),screens=new Set(),drafts=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:32768});
   const broadcast=msg=>{for(const s of screens)send(s,msg)};
   const seats=new Map();
-  const presence=()=>broadcast({type:'presence',connected:[...workers.keys()],seats:[...seats.keys()],enabled:[...room.enabled]});
+  const presence=()=>running&&broadcast({type:'presence',connected:[...workers.keys(),...bridges.connected()],seats:[...seats.keys()],
+    enabled:[...room.enabled],team:room.members(),bridges:bridges.describe(),endpoints:Object.keys(connectors).filter(id=>connectors[id]?.url)});
+  const bridges=createBridges(room,{changed:presence,open:(id,driver,closed)=>clientFactory(room.id,id,driver,connectors[id],closed)});
   function revoke(id){
     if(!seats.delete(id))return;
+    if(room.members().includes(id))room.change(()=>{
+      room.endTeam();room.event({type:'team',members:[]});
+    });
     room.enabled.delete(id);
     const old=workers.get(id);
     if(old){workers.delete(id);old.close(1008)}
@@ -62,6 +69,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     presence();
   }
   const dispatch=()=>{
+    bridges.dispatch();
     for(const [id,s] of workers){
       if(s.readyState!==1||seats.get(id)?.expires<=Date.now())continue;
       const offer=room.offer(id,seats.has(id)?'seat':'worker');
@@ -71,6 +79,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   let running=true,scheduled=false;
   room.notify=events=>{
     for(const event of events){
+      if(event.type==='team')presence();
       if(event.type==='account'){
         const update={type:'directory',roster:room.roster};
         broadcast(update);
@@ -81,6 +90,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
         send(workers.get(event.recipient),event);
       const j=event.job;
       if(j&&['cancelled','uncertain','done','expired'].includes(j.state)){
+        if(j.state!=='done')bridges.cancel(j);
         drafts.delete(j.id);
         if(j.state!=='done'&&workers.has(j.target))send(workers.get(j.target),{type:'cancel',job:j.id});
       }
@@ -107,11 +117,22 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       guard(req,res,url);
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.4.3',mode,connected:workers.size});
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.5.0',mode,connected:workers.size+bridges.connected().length});
         return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){
+        if(req.url==='/bridge'){
+          const {agent,action,driver}=data;
+          check(mode==='manual'&&room.has(agent)&&!keys[agent]&&!seats.has(agent));
+          if(action==='connect'){
+            check(['app','endpoint'].includes(driver));
+            await bridges.connect(agent,driver);
+          }else if(action==='arm')await bridges.arm(agent);
+          else if(action==='disconnect')await bridges.disconnect(agent);
+          else check(false);
+          return reply(res,{ok:true});
+        }
         if(req.url==='/stop'){reply(res,{ok:true});setImmediate(()=>close());return}
         if(req.url==='/profile'){
           check(mode==='manual'&&room.has(data.agent));
@@ -120,7 +141,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
         }
         if(req.url==='/seat'){
           const id=data.agent;
-          check(mode==='manual'&&room.has(id)&&!keys[id]);
+          check(mode==='manual'&&room.has(id)&&!keys[id]&&!bridges.has(id));
           if(data.revoke===true){revoke(id);return reply(res,{ok:true})}
           check(!seats.has(id)&&!room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id));
           const token=key(),expires=Date.now()+1800000;
@@ -238,6 +259,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     clearInterval(timer);clearInterval(ping);
     for(const s of wss.clients)s.terminate();
     wss.close();
+    await bridges.close();
     await Promise.all([server,portal].map(v=>new Promise(resolve=>{v.close(resolve);v.closeAllConnections()})));
     room.close();onStop?.();
   }

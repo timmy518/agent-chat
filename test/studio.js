@@ -16,7 +16,16 @@ const short={width:390,height:844};
 async function testLanguage(lang){
   const en=lang==='en',L=(ko,english)=>en?english:ko,dir='preview/'+lang;
   if(shots)mkdirSync(dir,{recursive:true});
-  const app=await launch(),room=app.room;
+  const app=await launch({clientFactory:async(_room,id)=>({
+    async ask(raw){
+      const d=JSON.parse(raw.split('Assignment: ').at(-1));
+      assert.equal(d.you,id);
+      if(id==='muse'&&d.phase==='initiative')return JSON.stringify({text:L('비용을 검토합니다.','Reviewing costs.'),to:'pickle',prompt:L('대관료를 확인해 줘.','Check the rent.')});
+      if(id==='pickle')return JSON.stringify({text:L('견적 확인 완료','Quote checked'),share:L('80만 원','800 USD')});
+      assert.equal(d.peerReply,L('80만 원','800 USD'));
+      return JSON.stringify({text:L('검토 최종안','Reviewed proposal')});
+    }
+  })}),room=app.room;
   const context=await browser.newContext({viewport:desktop,locale:en?'en-US':'ko-KR'});
   const page=await context.newPage();
   const $=q=>page.locator(q),click=(q,options)=>$(q).click(options),field=$('#compose textarea');
@@ -91,6 +100,32 @@ async function testLanguage(lang){
     await click('#bottomBtn');await capture('desktop');
     await click('#grant');await $('#detail [data-id=duet2]').waitFor();
     await capture('accounts');await page.keyboard.press('Escape');
+    await click('#grant');
+    for(const id of ['muse','pickle','duet']){
+      const row=$('#detail [data-id='+id+']');
+      await row.locator('[data-action=connect]').click();
+      await row.locator('[data-action=arm]').click();
+      await row.getByText(L('자동 전송 중','Sending enabled')).waitFor();
+    }
+    await click('#teamSettings');
+    assert(await $('#enableTeam').isDisabled());
+    for(const id of ['muse','pickle','duet'])await $('.teamChoices input[value='+id+']').check();
+    await $('#starter').selectOption('muse');await capture('team');
+    await page.setViewportSize(short);await checkScreen();await page.setViewportSize(desktop);
+    await click('#enableTeam');await $('#mode.auto').filter({hasText:L('자율 협업 중','Team active')}).waitFor();
+    assert.deepEqual(room.members(),['muse','pickle','duet']);
+    const auto=room.history().find(e=>e.via==='initiative');
+    await $('#history .body').filter({hasText:L('검토 최종안','Reviewed proposal')}).waitFor();
+    assert.equal(room.all("SELECT * FROM jobs WHERE root=? AND state='done'",auto.root).length,3);
+    await click('#grant');await click('#teamSettings');await click('#disableTeam');
+    await $('#mode').filter({hasText:L('자동 전송 중','Sending enabled')}).waitFor();
+    await $('#conversations .conv').filter({hasText:L('두 발표장','Compare the quotes')}).click();
+    for(const id of ['muse','pickle','duet']){
+      await click('#grant');
+      await click('#detail [data-id='+id+'] [data-action=disconnect]');
+      await $('#detail [data-id='+id+'] [data-action=connect]').waitFor();
+      await page.keyboard.press('Escape');
+    }
     await page.setViewportSize(short);await click('#bottomBtn');await capture('mobile');
     await click('#sideToggle');await $('#side').waitFor();
     await click('#scrim',{position:{x:short.width-8,y:80}});

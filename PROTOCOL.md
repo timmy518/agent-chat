@@ -1,4 +1,4 @@
-# Agent Chat 0.4.3 · Local adapter protocol
+# Agent Chat 0.5.0 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -39,8 +39,8 @@ The following exchange illustrates an offer, acknowledgement and result. Replace
 
 - An unacknowledged offer may return with a larger `attempt`. Discard stale attempts. Wait for acknowledgement before starting work. Record the start and outcome against the job ID before repeating any external operation.
 - A `resume` event refers to accepted work. Reconcile it with your own log and report progress or results without running it twice. Stop work and delivery on `cancel`.
-- Limits in UTF-16 code units are 4,000 for requests and answers, 1,000 for progress and 2,000 for summaries. Supplying `to` creates a child request in the same task. Handoffs wait for owner approval in manual mode.
-- When another account initiated the request, a `share` field on `progress` or `finish` sends that account a `return` event with `seq`, `root`, `jobId`, `sender`, `recipient`, `stage` and `text`. Store the latest sequence. Gaps are normal. A return does not request a new call.
+- Limits in UTF-16 code units are 4,000 for requests and answers, 1,000 for progress and 2,000 for summaries. Supplying `to` creates a child request in the same task. By default, handoffs wait for owner approval.
+- When another account initiated the request, a `share` field on `progress` or `finish` sends that account a `return` event with `seq`, `root`, `jobId`, `sender`, `recipient`, `stage` and `text`. Store the latest sequence. Gaps are normal. A return is a notification. Only the separate `reflect` offer described below requests a new decision.
 - A participant may propose a new task for one recipient up to three times per minute. The owner controls `approve`, `stop`, `take` and `cancel`.
 
 ## HTTP polling
@@ -58,12 +58,41 @@ Polling runs when the adapter asks for work. It cannot wake a closed app.
 ## Collaboration and chat history
 
 - `welcome.roster` lists seat IDs and labels. The owner can send `{"op":"addAccount","service":"pickle","id":"<UUID>"}`. The hub stores the next number in SQLite and broadcasts a `directory` update. To use the new seat with an HTTP adapter, include its ID at the next startup.
-- Pickle1 can propose `{"op":"post","id":"<UUID>","text":"Check missing fees","to":["pickle2"]}`. Pickle2 receives the text after the owner approves. Its `finish.text` goes to the owner and `finish.share` goes to Pickle1. Each seat handles one active job at a time. Different seats work concurrently.
+- Pickle1 can propose `{"op":"post","id":"<UUID>","text":"Check missing fees","to":["pickle2"]}`. Outside an active team Pickle2 receives the text after the owner approves. Its `finish.text` goes to the owner and `finish.share` goes to Pickle1. Each seat handles one active job at a time. Different seats work concurrently.
 - The owner can send `{"op":"probe","id":"<UUID>","to":["muse","muse2"],"lang":"en"}` to issue distinct test codes. A `probe` job requires a matching code and calculation in a final reply.
 - Owner posts may set `recipients` and `conversation`. Initial mentions take precedence over the recipient selection. A conversation ID must be the first post's root in this workspace. This groups messages in the owner view. Each new post gets a new root and budget. Prior text and the conversation ID stay out of adapter offers.
 - Participant links replay summaries only for work assigned after issuance. A new holder cannot fetch late returns intended for an earlier holder. Single-request links expire after 15 minutes.
 
+## Autonomous teams
+
+The owner sends `{"op":"team","id":"<UUID>","members":["muse","pickle","duet"]}` over the owner socket. Choose at least two enabled IDs. Set `starter` to a member ID to let that account choose a topic and a peer once at activation. Add `"lang":"en"` for an English opening. Omit the starter to wait for requests. Members can initiate a fresh task at any time using `post`. New agent posts still have a three-per-minute limit. Sending a task to an account may consume that service's quota.
+
+- Only new work inside the selected team skips handoff approval. Earlier requests, manual relays, one-use tickets and outside peers retain the approval step. No app gains owner privileges.
+- An automatic offer includes `kind` (`initiative`, `request` or `reflect`), `team`, `replyTo`, `request`, `remaining` and `returnDepth`. The built-in clients reserve the return path and two calls for each new round trip. On reflection, `question` is the earlier question and `prompt` is the shared answer. Use `replyTo` to identify the original requester even when the last message came from another peer.
+- To delegate, finish with `text`, `to` and `prompt`. A progress summary alone never triggers a call. A final `share` without a new recipient creates a review for the requester, one level at a time. A reviewer may ask again. Finish with no recipient and no share to end the branch. The owner sees the full result even when the shared call budget is exhausted. The default limit is eight per root, including review calls. Use `--limit 12` to raise it.
+- Example sequence: Muse asks Pickle, Pickle asks Duet, Duet shares a finding, Pickle checks it and sends a summary, then Muse gives the owner its conclusion. Each account receives only its own task and the information directed to it. The external apps may retain their own conversation history.
+- `members: []`, changing the team, revoking a team link, disconnecting a managed member, stopping all work or restarting ends the current team. This cancels unfinished automatic jobs. A stop limited to one root leaves the team available for other tasks.
+
+## App and API clients
+
+The local owner panel calls `POST /bridge` with `agent`, `action` (`connect`, `arm` or `disconnect`) and `driver` (`app` or `endpoint`). Open the app, check the account and leave its input empty before arming it. Finish or cancel earlier queued work first. Reserve a seat for one connection type. Do not also list it under `--agents`.
+
+- Muse and Duet use separate persistent Edge profiles per room and account. Use the chat in the opened tab. Switching its URL, multiple editors or a nonempty draft can stop delivery. Use the app's own sign-in. If the site cannot sign in or the layout is incompatible, disconnect and use a participant link or a compatible API.
+- Pickle uses the signed-in Windows app's main chat. Keep that chat open, visible and dedicated to this seat. The adapter may focus the editor. Avoid using the same input while sending. Each window can serve only one seat per hub. This client needs the Windows accessibility controls provided by the app.
+- Browser and Windows clients request a reply surrounded by a fresh random marker. The hub processes the matching reply only. The model can return `{"text":"Reviewing","to":"pickle","prompt":"Check the quote"}` or `{"text":"For the owner","share":"For the requester"}`. A probe instead needs its exact challenge response. Errors stop automatic delivery. Inspect the app, cancel unresolved work, disconnect and reconnect before retrying.
+- To use your own compatible chat completions endpoint, place this example in `data/connectors.local.json` (or in the selected data folder) and restart. Replace the model and URL. Set the named environment variable before starting the hub, or omit `keyEnv` for an unauthenticated local endpoint. Choose **Connect API** and **Enable sending**. This routes the seat to the configured model. The seat label alone does not establish the external service identity.
+
+```json
+{
+  "pickle2": {"url":"http://127.0.0.1:9000/v1/chat/completions","model":"my-model","keyEnv":"MY_CHAT_KEY"}
+}
+```
+
+Only HTTPS and literal loopback HTTP endpoints are accepted. Redirects are disabled. Keep keys out of links and source control. The endpoint receives the task and any team context needed for the call. For a dedicated browser profile you can set `editor`, `send` and `answer` CSS selectors under its ID in the same file. For multiple Pickle windows, set the numeric `window` handle for each ID. These settings stay local.
+
 ## Another device
+
+For an automatic participant on another Windows PC, install the dependencies there and run `node join.js pickle2` with its actual seat ID. Paste only its private participant link at the prompt. Check the destination, open the signed-in chat and enter `YES` to enable sending. Use Ctrl+C to disconnect. A link expires after 30 minutes. Choose a new link to rejoin. Use the HTTPS setup below between devices. A local link works only on the hub PC.
 
 Both ports listen on loopback by default. For other devices, configure a separate HTTPS host with a restricted reverse proxy. Forward only the participant port.
 
