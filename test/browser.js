@@ -3,14 +3,11 @@ import {chromium} from 'playwright-core';
 import {launch} from '../server.js';
 import {demoClients} from '../demo.js';
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
-const shots=process.env.SHOTS;
-if(shots)mkdirSync(shots,{recursive:true});
 const errors=[];
 async function pageFor(app){
   const page=await browser.newPage({viewport:{width:1350,height:840}});
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
   page.setDefaultTimeout(15000);
   await page.goto(app.url+'/#'+app.owner);
   await page.getByText('허브 연결됨').waitFor();
@@ -25,7 +22,6 @@ try{
   await button(page,'정방향 연습 →').click();
   await page.getByText('완료 7건',{exact:true}).waitFor();
   assert.equal(await page.locator('article').count(),8);
-  if(shots)await page.screenshot({path:shots+'/desktop.png'});
   await button(page,'← 역방향 연습').click();
   await page.getByText('완료 14건',{exact:true}).waitFor();
   assert.deepEqual(demo.room.all('SELECT target FROM jobs ORDER BY rowid').slice(-7).map(j=>j.target),['muse','duet2','duet','pickle2','pickle','muse2','muse']);
@@ -34,7 +30,7 @@ try{
   await button(page,'전체 대화 보기').click();
   await button(page,'정방향 연습 →').click();
   await page.locator('.typing').waitFor();
-  await page.locator('#stop').click();
+  await page.locator('#stopNow').click();
   await page.locator('#notice').getByText(/중지했습니다/).waitFor();
   const countBefore=await page.locator('article').count();
   assert.equal(demo.room.history().at(-1).job.state,'cancelled');
@@ -43,19 +39,17 @@ try{
   assert.equal(await page.locator('article').count(),countBefore);
   await page.setViewportSize({width:375,height:812});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=375));
-  if(shots)await page.screenshot({path:shots+'/mobile.png'});
   console.log('PASS demo forward/reverse, thread, streaming, stop, reload, narrow');
   const p=await pageFor(manual);
-  await p.getByLabel('메시지').fill('@피클 서류 항목 점검');
-  await p.getByLabel('메시지').press('Enter');
+  await p.getByLabel('메시지',{exact:true}).fill('@피클 서류 항목 점검');
+  await p.getByLabel('메시지',{exact:true}).press('Enter');
   await button(p,'피클1 · 전달 대기').click();
   await button(p,'직접 전달 시작').click();
   await p.getByPlaceholder('앱에서 확인한 답변을 붙여넣기').fill('공유하지 않을 원문');
-  await p.locator('select').selectOption('duet');
+  await p.locator('#detail select').selectOption('duet');
   await p.getByPlaceholder('다음 담당에게 전달할 내용만 입력').fill('공개할 요약');
   await button(p,'답변 등록').click();
   await button(p,'클로드듀엣1 · 승인 대기').click();
-  if(shots)await p.screenshot({path:shots+'/review.png'});
   await button(p,'전달 승인').click();
   await button(p,'이 PC용 회신 링크').click();
   const href=await p.locator('dialog a').getAttribute('href');
@@ -67,7 +61,7 @@ try{
   await task.locator('#answer').fill('최종 의견 <img src=x> @뮤즈');
   await button(task,'결과 제출').click();
   await task.getByText('결과를 전달했습니다.').waitFor();
-  await p.getByText('최종 의견 <img src=x> @뮤즈').waitFor();
+  await p.locator('#history').getByText('최종 의견 <img src=x> @뮤즈').waitFor();
   assert.equal(await p.locator('img').count(),0);
   assert.equal(manual.room.all('SELECT * FROM jobs').length,2);
   await task.goto(href);await task.reload();
@@ -103,8 +97,8 @@ try{
   await muse.getByText('참여 연결 종료').waitFor();
   await button(p.locator('[data-id=muse]'),'발급').waitFor();
   await p.keyboard.press('Escape');
-  await p.getByLabel('메시지').fill('@뮤즈 호출 문안');
-  await p.getByLabel('메시지').press('Enter');
+  await p.getByLabel('메시지',{exact:true}).fill('@뮤즈 호출 문안');
+  await p.getByLabel('메시지',{exact:true}).press('Enter');
   await button(p,'뮤즈1 · 전달 대기').click();
   await button(p,'직접 전달 시작').click();
   const download=p.waitForEvent('download');
@@ -120,7 +114,6 @@ try{
   // Six independent contexts exchange only the approved request and explicit summary.
   const team=await pageFor(multi);
   await button(team,'계정 · 참여 링크').click();
-  if(shots)await team.screenshot({path:shots+'/accounts.png'});
   assert.doesNotMatch(await team.locator('#detail').innerText(),/키링|클릭/);
   const accounts=['muse','muse2','pickle','pickle2','duet','duet2'];
   const panels={};
@@ -167,7 +160,6 @@ try{
     await tab.locator('#result').fill(id+' 상세 비공개');
     await tab.locator('#share').fill(id+' 요약');
   }
-  if(shots){await team.setViewportSize({width:1440,height:1020});await team.screenshot({path:shots+'/peers.png'})}
   await Promise.all(accounts.map(id=>button(panels[id],'결과 제출').click()));
   for(const [i,id] of accounts.entries()){
     const peer=accounts[i^1],tab=panels[id];

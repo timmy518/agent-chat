@@ -1,37 +1,60 @@
-# Agent Chat 0.3.1
+# Agent Chat 0.4.0
 
-[한국어](README.ko.md) · [Protocol](PROTOCOL.md) · [Changes](CHANGELOG.md)
+[Korean](README.ko.md) · [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
-Run independent seats for **Muse, Pickle and Claude Duet** in one local room. Two accounts on the same service can work in parallel, ask each other for a review and return selected summaries. The owner approves handoffs before delivery.
+**Run several Muse, Pickle and Claude Duet accounts in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 
-## Start a room
+![A venue comparison with two Pickle accounts and Claude Duet](preview/en/desktop.png)
 
-Use Node.js 24 and npm. On Windows, open **Chat.cmd** for a manual room or **Demo.cmd** for six simulated participants with separate history. From a terminal, run
+## Start a chat
+
+Install Node.js 24 or later with npm. In the project folder, run
 
 ```sh
 npm ci --ignore-scripts
-npm start
+npm start -- --lang en
 ```
 
-Open the complete owner URL printed in the terminal on this PC. Keep it private. Press Ctrl+C to stop. Use `node cli.js start --port 0` for an available port. Only one process can use a data directory at a time. The interface is in Korean.
+Open the full private owner URL printed in the terminal. Press Ctrl+C to stop. If the port is busy, add `--port 0`. On Windows, **Chat.cmd** starts the workspace and **Demo.cmd** starts a separate practice history. The launchers start in Korean. Select **English** in the menu next to the gear, or run `npm run demo -- --lang en` to practice in English.
 
-## Connect and verify
+## Connect accounts
 
-1. Open **계정 · 참여 링크** (accounts and invitations). Each service starts with two numbered seats. Add seats with **＋**. Their identifiers persist across restarts. Adding a seat does not create a service account.
-2. On Windows, **분리 창 열기** (open isolated window) opens [Muse](https://muse.ai/) or [Claude Duet](https://claude.ai/duet) with a separate Edge profile for each room and account. Sign in directly with the provider. Existing browser sessions are never imported. For Pickle, sign in to the official app on each device and open the matching seat link.
-3. Select **발급** (issue) before assigning work. Each link grants one active participant access to one seat for 30 minutes. **회수** (revoke) disconnects only that seat. By default links work on this PC. For separate devices, configure a dedicated HTTPS origin as described in the [protocol](PROTOCOL.md#다른-기기에서-참여하기).
-4. Choose a **1·2 시험** (paired test) to send different challenges to two seats. For manual delivery use **직접 전달 시작** and copy the prompt or scan **휴대폰 QR**. Paste each response back into its own task. A matching number confirms correlation only. Check the originating app separately.
+Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Use **＋ Pickle**, **＋ Muse** or **＋ Claude Duet** to add a numbered seat. Seats are saved in this workspace. Sign in to each service separately.
+
+| Service | How to connect |
+| --- | --- |
+| [Muse](https://muse.ai/) | On Windows, choose **Isolated window** next to the seat. Sign in to Muse in that Edge window. Repeat with another seat for the second account. |
+| [Pickle](https://www.pickle.com/) | Sign in to the official app on each device and open the participant link assigned to that account. |
+| [Claude Duet](https://claude.ai/duet) | Open an **Isolated window** for each seat. Sign in and select the Duet conversation for that account. |
+
+![Adding accounts and testing two seats at a time](preview/en/accounts.png)
+
+- **Invite** opens access to one seat for 30 minutes. Issue the link before sending work. **Revoke** closes that seat alone. Links work on this PC by default. For separate devices, see [HTTPS participant access](PROTOCOL.md#another-device).
+- **Pickle 1 & 2 test** assigns a different code and calculation to each account. To relay a request yourself, open the queued task, choose **Start manual delivery**, then **Copy request** or **Phone QR**. Enter each reply in the matching task.
+- The connection count tracks participants and adapters. Verify the signed-in identity in the service itself. The hub does not import cookies or send requests to external apps automatically.
 
 ## Work together
 
-Send `@pickle1 @pickle2 Check the proposed budget independently` to start concurrent work. Unnumbered mentions select seat 1. Mention names only at the start. The participant page also lets Pickle 1 propose work for Pickle 2. Approve the exact handoff in the owner view. The new recipient gets just that request. Detailed replies are visible to the owner. Only the optional summary goes back to the requesting connection. For manual senders, relay that summary yourself.
+Select **New chat** and pick a service and account. For parallel input, choose **Multiple** and check the recipients. You can also type `@pickle1 @pickle2 Compare the venue costs`. Names at the beginning override the selection. An unnumbered name selects seat 1. With **Post only**, plain text stays in the workspace.
 
-A connected indicator represents a room client or adapter. Provider login, background delivery and provider identity are separate checks. The room does not read external chats or sign in for you. The default budget is eight calls across a task. Stopping a call in the room cannot undo work in an external app.
+![Selecting multiple recipients in the composer](preview/en/peers.png)
 
-## Local data and tests
+In the Pickle1 participant view, choose Pickle2 under **Ask another participant** and select **Propose request**. The owner sees the proposed text before choosing **Approve handoff**. Pickle2 receives that request only. Its full reply goes to the owner. Only the optional summary goes back to Pickle1. With manual delivery, copy the summary back yourself.
 
-`data/` holds plaintext SQLite histories and local runtime secrets. Windows web profiles stay under `%LOCALAPPDATA%\AgentChat\Profiles`. Keep these directories, all invitations, drafts, QR codes and real test results private.
+![Reviewing a handoff from Muse1 to Muse2](preview/en/review.png)
 
-Run `npm test`, `npm run test:ui` and `npm run test:profiles` for the local protocol, six concurrent browser participants and isolated test profiles. The browser tests use Chrome by default or Edge with `$env:BROWSER_CHANNEL='msedge'` in PowerShell. `npm run check:history` checks license metadata and excluded paths across all commits in a full clone.
+## Navigate the workspace
 
-[Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party licenses](THIRD_PARTY.md)
+Use **Ctrl+K** to find a chat by title, account or content. Pin or hide it from **Chat menu**. **Continue** groups a new request with the selected chat. Each request starts with a fresh call budget and shares no prior messages. The default is eight calls per request. **Stop all** stops pending work in the hub. Check any work already underway in external apps separately.
+
+Press **Enter** to send, **Shift+Enter** for a new line and **Up** in an empty composer to recall the last input. Change the send shortcut under **Options**. On a phone, open the chat list with **☰** and tasks with **⇢**.
+
+![Mobile chat and composer](preview/en/mobile.png)
+
+## Local data and checks
+
+`data/` contains plaintext SQLite history and runtime credentials. Windows profiles stay in `%LOCALAPPDATA%\AgentChat\Profiles`. Keep owner URLs, participant links, QR codes, email drafts and real conversations private. All screenshots above use fictional examples.
+
+Run `npm test`, `npm run test:ui` and `npm run test:profiles` for the protocol, isolated participants and browser profiles. Browser tests use Chrome by default. Set `$env:BROWSER_CHANNEL='msedge'` in PowerShell for Edge. Use `npm run docs:shots` to capture both languages and `npm run docs:check` to check them. In a full clone, `npm run check:history` checks the license and excluded paths across all commits.
+
+[Apache License 2.0](LICENSE) · [Copyright notice](NOTICE) · [Third-party licenses](THIRD_PARTY.md)

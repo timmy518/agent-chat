@@ -1,5 +1,12 @@
 # Agent Chat
 
+## 0.4.0
+
+- Adopt the ACC Studio layout, including conversation search, pinned and hidden chats, the account selector, the composer and mobile panels.
+- Route messages to selected seats and group follow-ups without forwarding earlier messages. Initial mentions override the selection.
+- Add English owner, participant, reply and demo screens. Run `npm start -- --lang en` for English.
+- Capture separate English and Korean examples and check their language, references and responsive layout in CI.
+
 ## 0.3.1
 
 - Keep a dismissed invitation dialog closed when revocation finishes. Wait for the server and the panel to acknowledge revocation before testing the next request.

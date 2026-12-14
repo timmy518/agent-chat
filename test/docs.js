@@ -1,0 +1,51 @@
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+const read=p=>readFileSync(p,'utf8');
+const hangul=/\p{Script=Hangul}/gu;
+const pkg=JSON.parse(read('package.json'));
+const addon=JSON.parse(read('addon.json'));
+assert.equal(pkg.name,'agent-chat');
+assert.equal(addon.name,pkg.name);
+assert.equal(addon.ui.element,pkg.name);
+assert(existsSync('web'+addon.ui.script));
+const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
+const shots=['accounts','desktop','mobile','peers','review'].map(name=>name+'.png');
+const hashes=new Set();
+for(const path of docs){
+  const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
+  const count=doc.match(hangul)?.length||0;
+  if(!ko)assert.equal(count,0,path+' contains Hangul');
+  else assert(count>0,path+' needs a Korean version');
+  if(/^(README|PROTOCOL)/.test(path)){
+    assert(doc.startsWith('# Agent Chat '+pkg.version),path+' version');
+    assert(doc.includes(']('+(ko?path.replace('.ko.md','.md'):path.replace('.md','.ko.md'))+')'),path+' missing language switch');
+  }
+  for(const [,url] of doc.matchAll(/\]\(([^)\s]+)\)/g)){
+    if(url.startsWith('https://'))continue;
+    const [target,fragment]=url.split('#');
+    assert(existsSync(target),path+' missing '+target);
+    if(fragment)assert([...read(target).matchAll(/^## (.+)$/gm)].some(m=>m[1].trim().toLowerCase().replaceAll(' ','-')===fragment),path+' broken section '+url);
+  }
+  const images=[...doc.matchAll(/!\[.*?\]\((.*?)\)/g)].map(m=>m[1]);
+  if(path.startsWith('README'))assert.deepEqual(images.slice().sort(),shots.map(name=>'preview/'+lang+'/'+name));
+  for(const image of images){
+    assert(image.startsWith('preview/'+lang+'/'),image+' language mismatch');
+    const bytes=readFileSync(image);
+    assert.equal(bytes.readUInt32BE(),0x89504e47);
+    const mobile=image.endsWith('/mobile.png');
+    assert.equal(bytes.readUInt32BE(16),mobile?390:1366);
+    assert.equal(bytes.readUInt32BE(20),mobile?844:860);
+    const sum=createHash('sha256').update(bytes).digest('base64');
+    assert(!hashes.has(sum),'duplicated screenshot '+image);
+    hashes.add(sum);
+  }
+  console.log('PASS '+path+' · '+count+' Hangul characters · '+images.length+' images');
+}
+assert.equal(hashes.size,10);
+for(const lang of ['en','ko'])assert.deepEqual(readdirSync('preview/'+lang).sort(),shots);
+for(const master of ['README','PROTOCOL']){
+  const sections=path=>read(path).match(/^## /gm)?.length;
+  assert.equal(sections(master+'.md'),sections(master+'.ko.md'));
+}
+console.log('PASS paired pages, language-specific images, local links and version '+pkg.version);

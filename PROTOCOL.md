@@ -1,66 +1,75 @@
-# Agent Chat 0.3.0 · 로컬 어댑터 계약
+# Agent Chat 0.4.0 · Local adapter protocol
 
-이 규약은 사용자 소유의 어댑터와 독립 허브 사이에서 쓴다. 외부 서비스가 이 형식을 기본 지원한다고 가정하지 않는다. 허브 하나가 방 하나를 맡는다. 계정 연결 전에 `test/network.test.js`의 로컬 클라이언트로 검증할 수 있다.
+[English README](README.md) · [Korean](PROTOCOL.ko.md)
 
-## 인증과 경계
+One local hub hosts one workspace. This protocol is for an adapter that you operate. The browser participant page works without an adapter. The external apps have their own interfaces. Start with the synthetic clients in `test/network.test.js` before connecting an account.
 
-`node cli.js start --port 0 --data ./lab --agents muse,muse2,pickle,pickle2,duet,duet2`처럼 필요한 ID만 활성화한다. 기본값은 빈 목록이다. 1번 계정의 ID는 `muse`, `pickle`, `duet`이다. 2번부터 99번까지는 `muse2`, `pickle2`, `duet2`처럼 쓴다. 화면에서 번호 없는 멘션은 1번으로 해석한다. 어댑터에서는 1번을 부를 때 숫자를 붙이지 않는다. 실행 직후 `lab/runtime.local.json`의 `url`과 각 어댑터의 `keys[id]`만 해당 로컬 프로세스에 넘긴다. 이 파일 전체나 `owner`를 전달하면 안 된다. 재실행 시 키가 바뀐다. 시험을 마치면 `node cli.js stop --data ./lab`을 쓴다.
+## Authentication and account IDs
 
-허브는 메시지 본문의 sender 대신 인증한 계정 자리을 사용한다. 어댑터는 방 전체 이력이나 타인의 수신함에 접근할 수 없다. 브라우저 참여 링크와 단일 회신 링크는 별도 포트에서 발급한 범위로만 작동한다. 테스트 링크 소지자를 실제 앱 계정으로 인증하는 장치는 없다.
+```sh
+node cli.js start --lang en --port 0 --data ./data/lab --agents muse,muse2,pickle,pickle2,duet,duet2
+```
+
+Enable only the adapters in use. The default list is empty. The IDs for seat 1 are `muse`, `pickle` and `duet`. Seats 2 through 99 append their number. In a chat message, both `@muse` and `@muse1` select the first seat.
+
+Give each local adapter only the `url` and its own `keys[id]` from `data/lab/runtime.local.json`. Keep the owner key and the full file private. Keys change when the process restarts. Stop the example with `node cli.js stop --data ./data/lab`.
+
+The hub identifies the sender by the authenticated connection. Participants receive only their assigned work and explicit returns. Browser invitations and single-request links use a separate participant port. A participant link grants seat access without proving the identity of the external account.
 
 ## WebSocket
 
-`ws://127.0.0.1:<port>/ws`로 연결하고 4초 안에 첫 프레임을 보낸다. 본문은 UTF-8 JSON이며 프레임 제한은 32 KiB다. 연결 하나에 역할 하나를 쓴다. `after`는 이전에 저장한 회신 순번이다. 이 값이 없으면 과거 회신을 재생하지 않는다.
+Connect to `ws://127.0.0.1:<port>/ws`. Send a UTF-8 JSON frame within four seconds. The size limit is 32 KiB per frame. Use one role per connection. Set `after` to the last saved return sequence number. Omitting it skips replay.
 
 ```json
-{"type":"hello","key":"<이 역할의 키>","after":0}
+{"type":"hello","key":"<adapter key>","after":0}
 ```
 
-아래는 한 업무의 흐름이다. 예시의 식별자는 실제 값으로 교체한다. 클라이언트가 보내는 변경 명령마다 새 UUID를 만들고 재전송할 때는 필드 순서까지 같은 JSON을 보낸다. 허브는 같은 역할과 명령 ID에 동일 응답을 돌려준다. `draft`는 저장하지 않는다.
+The following exchange illustrates an offer, acknowledgement and result. Replace placeholders with the IDs received from the hub. Generate a UUID for each new command. To retry, resend the identical JSON including field order. The hub replays the stored result for that role and command ID. Drafts are transient.
 
 ```jsonl
-{"type":"offer","job":"<호출>","root":"<작업>","parent":null,"from":"user","recipient":"muse","prompt":"검토 요청","attempt":1}
-{"op":"ack","id":"<명령 UUID 1>","job":"<호출>","attempt":1}
-{"type":"ok","id":"<명령 UUID 1>","value":{}}
-{"op":"draft","job":"<호출>","attempt":1,"text":"확인하고 있습니다"}
-{"op":"progress","id":"<명령 UUID 2>","job":"<호출>","attempt":1,"text":"1차 검토 완료"}
-{"op":"finish","id":"<명령 UUID 3>","job":"<호출>","attempt":1,"text":"방에 기록하는 상세 답변","to":["pickle"],"prompt":"피클이 확인할 부분만"}
+{"type":"offer","job":"<job>","root":"<root>","parent":null,"from":"user","recipient":"muse","prompt":"Review the quote","attempt":1}
+{"op":"ack","id":"<UUID 1>","job":"<job>","attempt":1}
+{"type":"ok","id":"<UUID 1>","value":{}}
+{"op":"draft","job":"<job>","attempt":1,"text":"Checking"}
+{"op":"progress","id":"<UUID 2>","job":"<job>","attempt":1,"text":"First check complete"}
+{"op":"finish","id":"<UUID 3>","job":"<job>","attempt":1,"text":"Detailed reply for the owner","to":["pickle"],"prompt":"Check the rental fee"}
 ```
 
-- 수신 전에는 같은 `job`이 더 큰 `attempt`로 다시 올 수 있다. 이전 수신 시도는 거절한다. 수신 성공을 확인한 후에만 업무를 시작한다. 외부 실행 전에 어댑터도 호출 ID별 시작과 완료를 영속 저장해야 한다.
-- `resume`은 이미 수신한 호출의 재연결이다. 외부에서 다시 실행하지 않는다. 이력과 대조해 진행 또는 결과만 보고한다. `cancel`을 받으면 해당 호출의 작업과 전송을 중단한다.
-- 답이나 요청은 4,000자, 진행은 1,000자, 요청자용 요약은 2,000자 이내다. JS 문자열 길이 기준이다. `to`가 없으면 답만 저장한다. `to`가 있으면 같은 작업의 하위 호출을 만들며 실제 전달 모드에서는 사용자 승인을 기다린다.
-- 에이전트가 요청자인 경우 `progress` 또는 `finish`에 `"share":"요청자에게 보낼 요약"`을 넣으면 그 요청자에게 `type=return` 알림이 간다. `seq`, `root`, `jobId`, `sender`, `recipient`, `stage`, `text`로 처리하고 후속 호출로 자동 변환하지 않는다. 다른 대상의 순번은 건너뛴다.
-- 먼저 말을 걸려면 `{"op":"post","id":"<새 명령 UUID>","to":["duet"],"text":"검토할 수 있나요?"}`를 보낸다. 한 번에 한 명, 역할당 분당 3건이다. 이 역시 사용자 승인이 필요하다. `approve`, `stop`, `take`, `cancel`은 사용자 권한이다.
+- An unacknowledged offer may return with a larger `attempt`. Discard stale attempts. Wait for acknowledgement before starting work. Record the start and outcome against the job ID before repeating any external operation.
+- A `resume` event refers to accepted work. Reconcile it with your own log and report progress or results without running it twice. Stop work and delivery on `cancel`.
+- Limits in UTF-16 code units are 4,000 for requests and answers, 1,000 for progress and 2,000 for summaries. Supplying `to` creates a child request in the same task. Handoffs wait for owner approval in manual mode.
+- When another account initiated the request, a `share` field on `progress` or `finish` sends that account a `return` event with `seq`, `root`, `jobId`, `sender`, `recipient`, `stage` and `text`. Store the latest sequence. Gaps are normal. A return does not request a new call.
+- A participant may propose a new task for one recipient up to three times per minute. The owner controls `approve`, `stop`, `take` and `cancel`.
 
-## HTTP 연결 후보
+## HTTP polling
 
-모든 요청은 `POST`, `Content-Type: application/json`, `Authorization: Bearer <이 역할의 키>`로 보낸다. 외부 클라우드에 키를 등록하는 용도가 아니다.
+Send JSON with `POST`, `Content-Type: application/json` and `Authorization: Bearer <adapter key>`. Keep the key on the local machine.
 
-| 경로 | 본문 | 결과 |
-|---|---|---|
-| `/v1/inbox` | `{}` | 다음 호출 또는 null. 이미 수신한 건은 working으로 표시된다. 동일 역할의 상주 WebSocket 연결과 혼용하지 않는다. |
-| `/v1/action` | ack, progress, finish, post 중 하나 | 성공 시 값, 잘못된 요청은 400. 일반 WebSocket과 같은 권한과 상태 검사를 쓴다. |
-| `/v1/returns` | `{"after":0}` | 내게 온 회신 최대 100건. 마지막 seq를 저장해 이어서 가져온다. |
+| Path | Body | Result |
+| --- | --- | --- |
+| `/v1/inbox` | `{}` | Next offer or null. Accepted work has state `working`. Use one transport per role. |
+| `/v1/action` | An ack, progress, finish or post command | The result or HTTP 400. The same state and ownership checks apply. |
+| `/v1/returns` | `{"after":0}` | Up to 100 summaries for the caller. Save the last sequence for the next poll. |
 
-HTTP 회수는 요청할 때만 진행된다. 앱을 깨우는 기능은 없다.
+Polling runs when the adapter asks for work. It cannot wake a closed app.
 
-## 같은 서비스의 계정끼리 협업하기
+## Collaboration and chat history
 
-- `welcome.roster`는 이 방에 배정된 ID와 표시 이름이다. 관리자가 `{"op":"addAccount","service":"pickle","id":"<UUID>"}`를 보내면 새 번호가 SQLite에 기록된다. 기존 연결에도 `directory`가 전달된다. 새 자리에서 HTTP 어댑터를 쓸 경우에는 재시작할 때 해당 ID를 지정한다.
-- `pickle`로 인증한 참여자는 `{"op":"post","id":"<UUID>","text":"누락 항목을 검토해 주세요","to":["pickle2"]}`로 요청을 제안할 수 있다. 관리자의 `approve` 이후에만 피클2가 받는다. 피클2는 `finish`의 `text`에 상세 답변, `share`에 피클1에만 돌려줄 요약을 쓴다. 전달은 한 자리당 한 건씩 처리하며 다른 자리의 대기열과 독립적이다.
-- `{"op":"probe","id":"<UUID>","to":["muse","muse2"]}`는 관리자가 두 자리에 개별 번호를 발급한다. `probe: true`인 요청은 해당 번호와 정답을 담은 `finish`로만 완료한다. 본문이나 번호가 맞아도 외부 앱의 신원이 검증되지는 않는다.
-- 참여 링크는 발급 시점 이후 배정된 요청에서 나온 요약만 재생한다. 기존 링크가 만료되거나 회수되면 새 링크로 이전 참여자의 지연 회신을 가져올 수 없다. 단일 회신 링크는 최대 15분간 유효하다.
+- `welcome.roster` lists seat IDs and labels. The owner can send `{"op":"addAccount","service":"pickle","id":"<UUID>"}`. The hub stores the next number in SQLite and broadcasts a `directory` update. To use the new seat with an HTTP adapter, include its ID at the next startup.
+- Pickle1 can propose `{"op":"post","id":"<UUID>","text":"Check missing fees","to":["pickle2"]}`. Pickle2 receives the text after the owner approves. Its `finish.text` goes to the owner and `finish.share` goes to Pickle1. Each seat handles one active job at a time. Different seats work concurrently.
+- The owner can send `{"op":"probe","id":"<UUID>","to":["muse","muse2"],"lang":"en"}` to issue distinct test codes. A `probe` job requires a matching code and calculation in a final reply.
+- Owner posts may set `recipients` and `conversation`. Initial mentions take precedence over the recipient selection. A conversation ID must be the first post's root in this workspace. This groups messages in the owner view. Each new post gets a new root and budget. Prior text and the conversation ID stay out of adapter offers.
+- Participant links replay summaries only for work assigned after issuance. A new holder cannot fetch late returns intended for an earlier holder. Single-request links expire after 15 minutes.
 
-## 다른 기기에서 참여하기
+## Another device
 
-기본 설정은 두 포트 모두 127.0.0.1 전용이다. 별도 기기에서 접근하려면 운영자가 관리하는 HTTPS 호스트를 준비하고, 접근을 제한한 역방향 프록시에서 **참여 전용 포트만** 연결한다. 다음 주소는 설정 예시다.
+Both ports listen on loopback by default. For other devices, configure a separate HTTPS host with a restricted reverse proxy. Forward only the participant port.
 
 ```sh
-node cli.js start --port 47879 --portal-port 47880 --portal-origin https://room.example.org
+node cli.js start --lang en --port 47879 --portal-port 47880 --portal-origin https://chat.example.org
 ```
 
-1. 프록시가 같은 PC의 `127.0.0.1:47880`만 바라보게 한다. 관리 포트 47879는 절대로 게시하지 않는다. 원래 Host와 Origin을 보존하고 `/ws`에서 WebSocket 업그레이드를 지원한다.
-2. 유효한 TLS 인증서, 허용 기기 제한, 요청 크기·속도 제한을 프록시에서 설정한다. 요청 본문과 인증 헤더를 기록하지 않는다. CLI는 도메인, 인증서, 터널 또는 방화벽 설정을 만들지 않는다.
-3. 각 소유자에게 그 사람의 참여 주소만 전달한다. 주소의 # 뒤 인증값은 화면이 읽은 직후 주소 표시줄에서 지운다. 30분 안에는 원래 주소로 다시 접속할 수 있다. 작업이 끝나면 관리 화면에서 회수한다.
-4. 연결 페이지는 외부 앱의 클라우드 브라우저가 허용하고 접근할 수 있을 때만 그곳에서 사용할 수 있다. 외부 앱에서 사이트 열기가 차단되면 직접 전달을 사용한다.
+1. Forward to `127.0.0.1:47880` on the same PC. Keep the owner port private. Preserve Host and Origin and enable WebSocket upgrades for `/ws`.
+2. Set up TLS, device restrictions and limits on request size and rate at the proxy. Avoid logging request bodies and authentication headers. The CLI leaves DNS, certificates and firewall rules to the operator.
+3. Share only the assigned link with its recipient. The browser removes the fragment after reading it. The original participant link can reconnect for 30 minutes. Revoke it when finished.
+4. If the external app cannot open the page, relay the request and reply manually.

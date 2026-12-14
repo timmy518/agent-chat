@@ -29,6 +29,7 @@ async function body(req){
   return JSON.parse(Buffer.concat(parts).toString());
 }
 function serve(res,path,allowed){
+  if(/^\/(?:index\.html|seat\.html|task\.html)?\?lang=(en|ko)$/.test(path))path=path.split('?')[0];
   if(!allowed.includes(path))return reply(res,{},404);
   const type=path.endsWith('js')?'text/javascript':path.endsWith('css')?'text/css':'text/html';
   reply(res,readFileSync(new URL('./web'+path,import.meta.url)),200,type);
@@ -92,7 +93,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const portal=http.createServer(async(req,res)=>{
     try{
       guard(req,res,portalURL);
-      if(req.method==='GET')return serve(res,req.url==='/'?'/task.html':req.url,['/task.html','/task.js','/seat.html','/seat.js','/relay.js','/accounts.js','/chat.css']);
+      if(req.method==='GET')return serve(res,req.url.replace(/^\/(?=\?|$)/,'/task.html'),['/task.html','/task.js','/seat.html','/seat.js','/relay.js','/accounts.js','/lang.js','/chat.css']);
       const data=await body(req), j=room.ticket(bearer(req));
       check(!data?.to||data.to.length<=1);
       if(req.url==='/task')return reply(res,{...room.delivery(j),roster:room.roster,deadline:j.deadline});
@@ -106,8 +107,8 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       guard(req,res,url);
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.3.1',mode,connected:workers.size});
-        return serve(res,req.url==='/'?'/index.html':req.url,['/index.html','/chat.js','/accounts.js','/relay.js','/chat.css']);
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.4.0',mode,connected:workers.size});
+        return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){

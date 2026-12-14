@@ -37,6 +37,7 @@ export class Room {
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT);
       CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY, at INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS jobEvents ON log(json_extract(payload,'$.job.id'));
+      CREATE INDEX IF NOT EXISTS conversations ON log(json_extract(payload,'$.root')) WHERE json_extract(payload,'$.type')='post';
       CREATE TABLE IF NOT EXISTS dedup(actor TEXT, id TEXT, hash TEXT, result TEXT, PRIMARY KEY(actor,id));
       CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, root TEXT, parent TEXT, sender TEXT, target TEXT, prompt TEXT,
@@ -150,11 +151,12 @@ export class Room {
       check(user&&this.mode==='manual'&&Array.isArray(c.to)&&c.to.length>0&&c.to.length<=this.limit&&
         c.to.every(id=>this.has(id))&&new Set(c.to).size===c.to.length,'시험할 계정과 호출 한도를 확인하세요.');
       const root=randomUUID();
-      this.event({type:'post',root,sender:actor,text:'계정마다 다른 번호로 회신을 확인합니다.',targets:c.to,via:'user'});
+      const en=c.lang==='en';
+      this.event({type:'post',root,sender:actor,text:en?'Verify each account with a distinct code.':'계정마다 다른 번호로 회신을 확인합니다.',targets:c.to,via:'user'});
       const jobs=c.to.flatMap(id=>{
         const tag='AC-'+id.toUpperCase()+'-'+randomBytes(5).toString('hex').toUpperCase();
         const a=randomInt(11,60),b=randomInt(10,41);
-        const prompt=this.roster[id]+' 연결 시험입니다. 외부 도구나 저장 기능을 쓰지 말고 '+a+' + '+b+'를 계산해 주세요. 한 줄로 '+tag+' 뒤에 공백 하나와 계산 결과만 적어 주세요.';
+        const prompt=en?'Connection test for '+id+'. Without tools or saving anything, calculate '+a+' + '+b+'. Reply on one line with '+tag+' followed by a space and the answer.':this.roster[id]+' 연결 시험입니다. 외부 도구나 저장 기능을 쓰지 말고 '+a+' + '+b+'를 계산해 주세요. 한 줄로 '+tag+' 뒤에 공백 하나와 계산 결과만 적어 주세요.';
         return this.queue({root,sender:actor,targets:[id],prompt,expected:tag+' '+(a+b)});
       });
       return {root,jobs};
@@ -167,10 +169,23 @@ export class Room {
         check(recent.n<3,'새 호출은 분당 3건까지입니다.');
         check(Array.isArray(c.to)&&c.to.length===1,'새 작업은 한 명에게만 요청할 수 있습니다.');
       }
-      const {text,targets}=user?parseMention(c.text,this.roster):{text:c.text,targets:c.to};
+      // Grouping is owner-only presentation metadata. Each post keeps its own
+      // call budget, routing and payload. Prior text never travels with it.
+      const context={};
+      if(c.conversation!==undefined){
+        check(user&&typeof c.conversation==='string'&&c.conversation.length===36&&
+          this.one("SELECT 1 FROM log WHERE json_extract(payload,'$.type')='post' AND json_extract(payload,'$.root')=? AND json_extract(payload,'$.conversation') IS NULL",c.conversation),'기존 대화를 선택하세요.');
+        context.conversation=c.conversation;
+      }
+      const parsed=user?parseMention(c.text,this.roster):{text:c.text,targets:c.to};
+      if(c.recipients!==undefined){
+        check(user&&Array.isArray(c.recipients)&&c.recipients.every(k=>this.has(k)),'수신자를 확인하세요.');
+        if(!parsed.targets.length)parsed.targets=[...new Set(c.recipients)];
+      }
+      const {text,targets}=parsed;
       check(validText(text),'호출할 내용을 적어 주세요.');
       const root=randomUUID();
-      this.event({type:'post',root,sender:actor,text,targets,via:user?'user':via});
+      this.event({type:'post',root,...context,sender:actor,text,targets,via:user?'user':via});
       return {root,jobs:targets.length?this.queue({root,sender:actor,targets,prompt:text,review:!user}):[]};
     }
     if (c.op==='stop'){

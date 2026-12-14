@@ -120,3 +120,28 @@ test('Windows launch plans keep each account and room apart and accept no caller
   assert.equal(await open('muse3'),400);assert.equal(await open('click'),400);
   assert.deepEqual(invoked,['https://muse.ai/','https://claude.ai/duet']);
 });
+
+test('owner chat selection cannot leak history, override mentions or join an unknown thread',t=>{
+  const room=new Room(':memory:',{enabled:['muse','pickle','pickle2'],limit:2});
+  t.after(()=>room.close());
+  const start=command(room,'user','post',{recipients:['pickle','pickle2','pickle'],text:'private first text'});
+  assert.equal(start.jobs.length,2);
+  const follow=command(room,'user','post',{conversation:start.root,recipients:['pickle'],text:'@muse share just this'});
+  assert.notEqual(start.root,follow.root);
+  const shown=room.history().find(e=>e.root===follow.root&&e.type==='post');
+  assert.equal(shown.conversation,start.root);
+  const offer=room.offer('muse');
+  assert.equal(offer.prompt,'share just this');
+  assert(!('conversation' in offer));
+  assert(!JSON.stringify(offer).includes('private first text'));
+  const count=room.history().length;
+  for(const conversation of [follow.root,randomUUID(),null,{},'']){
+    assert.throws(()=>command(room,'user','post',{conversation,text:'bad thread'}));
+  }
+  assert.throws(()=>command(room,'pickle','post',{text:'invalid owner field',to:['muse'],conversation:start.root}));
+  assert.throws(()=>command(room,'pickle','post',{text:'invalid selection',to:['muse'],recipients:['pickle2']}));
+  assert.throws(()=>command(room,'user','post',{text:'bad recipient',recipients:['muse99']}));
+  assert.equal(room.history().length,count);
+  const note=command(room,'user','post',{text:'no recipients',recipients:[],conversation:start.root});
+  assert.deepEqual(note.jobs,[]);
+});
