@@ -51,7 +51,7 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:120000},async t=>{
   http.listen(0,'127.0.0.1');await once(http,'listening');
   const base='http://127.0.0.1:'+http.address().port;
   t.after(()=>{for(const s of server.clients)s.terminate();server.close();http.close()});
-  async function fixture(t,rich=false){
+  async function fixture(t,rich=false,wakeOnly=false){
     const context=await browser.newContext({locale:rich?'ko-KR':'en-US'});
     context.setDefaultTimeout(10000);
     t.after(()=>context.close());
@@ -99,20 +99,21 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:120000},async t=>{
     await code.fill('AC1:0:duet:bad');
     assert(await panel.locator('#connect').isDisabled());
     const token=randomBytes(32).toString('base64url'),agent='duet2';
-    await code.fill('AC1:'+http.address().port+':'+agent+':'+token);
+    const flags=wakeOnly?{wakeOnly:true}:{};
+    await code.fill((wakeOnly?'ACW1:':'AC1:')+http.address().port+':'+agent+':'+token);
     const options={signal:AbortSignal.timeout(12000)};
     const hello=once(server,'connection',options).then(([s])=>once(s,'message',options).then(([raw])=>[s,JSON.parse(raw)]));
     const [[socket,first]]=await Promise.all([hello,panel.locator('#connect').click()]).catch(async error=>{
       t.diagnostic('Pairing failed: '+await panel.locator('#title').innerText());
       throw error;
     });
-    assert.deepEqual(first,{type:'hello',agent,token});
+    assert.deepEqual(first,{type:'hello',agent,token,...flags});
     assert.equal(await code.inputValue(),'');
     assert(!panel.url().includes(token));
     const send=m=>socket.send(JSON.stringify(m));
     const next=()=>once(socket,'message',{signal:AbortSignal.timeout(5500)}).then(([raw])=>JSON.parse(raw));
     const call=async m=>{const result=next();send(m);return result};
-    send({type:'paired',agent});
+    send({type:'paired',agent,...flags});
     const check=async(type='ready')=>{
       const id=randomUUID();
       assert.deepEqual(await call({type:'check',id}),{type,id});
@@ -126,10 +127,30 @@ test('Chrome pairing with a synthetic Duet tab',{timeout:120000},async t=>{
     return {panel,tab,socket,check,send,call,sent};
   }
   const ask=()=>({type:'ask',id:randomUUID(),...framed('example task')});
+  await t.test('reminder code only accepts a fixed wake after readiness and never reads a reply',async t=>{
+    const {check,call,tab,sent}=await fixture(t,false,true);
+    const wake=()=>({type:'wake',id:randomUUID()});
+    await tab.evaluate(()=>{
+      document.querySelector('button').onclick=()=>{
+        window.count++;window.submitted=field.value;field.value='';
+        document.querySelector('main').textContent='private history';
+      };
+    });
+    assert.equal((await call(wake())).type,'error');
+    await check();
+    assert.equal((await call(ask())).type,'error');
+    assert.equal((await call({...wake(),body:'unexpected input'})).type,'error');
+    assert.equal(await sent(),0);
+    const signal=wake();
+    assert.deepEqual(await call(signal),{type:'notified',id:signal.id});
+    assert.equal(await sent(),1);
+    assert.equal(await tab.evaluate(()=>window.submitted),'Check agentchat_inbox once. If there is no pending request, stop.');
+  });
   for(const rich of [false,true])await t.test(rich?'Korean rich editor':'English textarea',async t=>{
     const {panel,tab,socket,check,call,sent}=await fixture(t,rich);
     assert.equal((await call(ask())).type,'error');
     await check();
+    assert.equal((await call({type:'wake',id:randomUUID()})).type,'error');
     const msg=ask(),line=msg.marker+' confirmed END'+msg.marker;
     assert.deepEqual(await call(msg),{type:'reply',id:msg.id,line});
     assert.equal(await sent(),1);
