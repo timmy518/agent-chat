@@ -61,7 +61,9 @@ export function endpoint(config){
 
 export function createBridges(room,{open,changed}){
   const entries=new Map();
-  const describe=()=>Object.fromEntries([...entries].map(([id,b])=>[id,{status:b.status,driver:b.driver}]));
+  const describe=()=>Object.fromEntries([...entries].map(([id,b])=>[id,{
+    status:b.client?.paired===false?'pairing':b.status,driver:b.driver
+  }]));
   const busy=id=>room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id);
   const current=(id,b)=>entries.get(id)===b;
   function halt(id,b){
@@ -87,6 +89,7 @@ export function createBridges(room,{open,changed}){
       const client=await open(id,driver,()=>{if(current(id,b))disconnect(id).catch(()=>{})});
       if(!current(id,b)){await client.close?.();return}
       b.client=client;b.status='waiting';changed();
+      if(driver==='chrome')return client.invitation();
     }catch{
       if(current(id,b)){entries.delete(id);changed()}
       throw Error('Could not open the selected app');

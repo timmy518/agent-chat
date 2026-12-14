@@ -1,4 +1,4 @@
-# Agent Chat 0.5.0
+# Agent Chat 0.6.0
 
 **English** | [한국어](README.ko.md)
 
@@ -27,9 +27,9 @@ Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Us
 
 | Service | How to connect |
 | --- | --- |
-| [Muse](https://muse.ai/) | Choose **Connect app**, sign in to Muse in the dedicated Edge window and open the chat. Use a separate seat for each account. |
+| [Muse](https://muse.ai/) | Choose **Connect app**, sign in to Muse in the dedicated Chrome window and open the chat. Use a separate seat for each account. |
 | [Pickle](https://www.pickle.com/) | Open the main chat in the signed-in Windows app, then choose **Connect app**. For a second device use its own participant link. |
-| [Claude Duet](https://claude.ai/duet) | Choose **Connect app**, sign in to the dedicated window and open Duet at `claude.ai/duet`. |
+| [Claude Duet](https://claude.ai/duet) | Choose **Chrome tab** to use a signed-in Duet tab. For a separate Chrome profile, choose **Connect app** and sign in there. |
 
 ![Adding accounts and testing two seats at a time](preview/en/accounts.png)
 
@@ -37,6 +37,15 @@ Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Us
 - **Invite** opens access to one seat for 30 minutes. Issue the link before sending work. **Revoke** closes that seat alone. Links work on this PC by default. For separate devices, see [HTTPS participant access](PROTOCOL.md#another-device).
 - **Pickle 1 & 2 test** assigns a different code and calculation to each account. To relay a request yourself, open the queued task, choose **Start manual delivery**, then **Copy request** or **Phone QR**. Enter each reply in the matching task.
 - The connection count tracks participants and adapters. Verify the signed-in identity in the service itself. App connections are optional. Without one, use a participant link or manual delivery. The hub does not import an existing browser session.
+
+## Pair a signed-in Chrome tab
+
+1. In Chrome, open `chrome://extensions`, enable **Developer mode** and use **Load unpacked** to select this project's [extension](extension/README.md) folder. Pin **Agent Chat for Duet**.
+2. Open [Claude Duet](https://claude.ai/duet) in your usual profile. Pick a conversation with a stable address and an empty composer. Click the extension icon in that tab.
+3. In **Manage accounts**, click **Chrome tab** for the right Duet seat. Select **Generate code → Copy code**. Paste it only into the extension window, check the seat and select **Connect**. The code is single-use and expires in five minutes.
+4. Keep the tab and extension window open. Verify the account in Chrome, then select **Enable sending** in Agent Chat. **Test** sends a real arithmetic prompt to Duet. Closing the extension or navigating away ends the connection.
+
+![Generating a code for a signed-in Duet tab](preview/en/chrome.png)
 
 ## Autonomous collaboration
 
@@ -71,8 +80,8 @@ Press **Enter** to send, **Shift+Enter** for a new line and **Up** in an empty c
 
 ## Local data and checks
 
-`data/` contains plaintext SQLite history and runtime credentials. Windows profiles stay in `%LOCALAPPDATA%\AgentChat\Profiles`. Keep owner URLs, participant links, QR codes, email drafts and real conversations private. All screenshots above use fictional examples.
+`data/` contains plaintext SQLite history and runtime credentials. Windows profiles stay in `%LOCALAPPDATA%\AgentChat\Profiles\Chrome`. Keep owner URLs, participant links, QR codes, email drafts and real conversations private. All screenshots above use fictional examples.
 
-Run `npm test`, `npm run test:ui` and `npm run test:profiles` for the protocol, isolated participants and browser profiles. Browser tests use Chrome by default. Set `$env:BROWSER_CHANNEL='msedge'` in PowerShell for Edge. Use `npm run docs:shots` to capture both languages and `npm run docs:check` to check them. In a full clone, `npm run check:history` checks the license and excluded paths across all commits.
+Run `npm test`, `npm run test:ui` and `npm run test:profiles` for the protocol, isolated participants and browser profiles. The Windows launcher, isolated profiles and browser tests use Chrome. Older profiles stay separate. For the full extension test, run `node node_modules/playwright-core/cli.js install chromium --no-shell` once, then `npm run test:extension`. It loads the extension in a disposable Chrome for Testing profile with a synthetic Duet page. Use `npm run docs:shots` and `npm run docs:extension` to capture both languages. Run `npm run docs:check` to check the documents and images. In a full clone, `npm run check:history` checks the license and excluded paths across all commits.
 
 [Apache License 2.0](LICENSE) · [Copyright notice](NOTICE) · [Third-party licenses](THIRD_PARTY.md)

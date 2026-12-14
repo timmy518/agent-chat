@@ -1,6 +1,9 @@
 // All screenshots are captured from fresh, in-memory hubs with fictional messages.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import WebSocket from 'ws';
+import {once} from 'node:events';
+import {parseCode} from '../extension/protocol.js';
 import {mkdirSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {launch} from '../server.js';
@@ -99,7 +102,42 @@ async function testLanguage(lang){
     await $('article').nth(4).waitFor();
     await click('#bottomBtn');await capture('desktop');
     await click('#grant');await $('#detail [data-id=duet2]').waitFor();
-    await capture('accounts');await page.keyboard.press('Escape');
+    await capture('accounts');
+    assert.equal(await $('button.chromeTab').count(),2);
+    await click('[data-id=duet] button.chromeTab');
+    await capture('chrome');
+    await page.setViewportSize(short);await checkScreen();
+    await click('#pairing .primary');
+    await $('#pairing input').waitFor();await checkScreen();
+    assert.equal(await $('#pairing input').getAttribute('type'),'password');
+    const {agent,token}=parseCode(await $('#pairing input').inputValue());
+    assert.equal(agent,'duet');
+    await page.setViewportSize(desktop);
+    const tab=new WebSocket(app.url.replace('http:','ws:')+'/chrome',{origin:'chrome-extension://'+'c'.repeat(32)});
+    await once(tab,'open');
+    tab.on('message',raw=>{
+      const m=JSON.parse(raw);
+      if(m.type==='check')tab.send(JSON.stringify({type:'ready',id:m.id}));
+    });
+    tab.send(JSON.stringify({type:'hello',agent,token}));
+    await $('#detail [data-id=duet] [data-action=arm]').waitFor();await checkScreen();
+    assert.equal(await $('#pairing').count(),0);
+    assert(!room.enabled.has('duet'));
+    await click('[data-id=duet] [data-action=arm]');
+    await $('#detail [data-id=duet]').getByText(L('자동 전송 중','Sending enabled')).waitFor();
+    await checkScreen();
+    const otherSeat=$('#detail [data-id=muse2]');
+    await otherSeat.getByRole('button',{name:L('발급','Invite'),exact:true}).click();
+    const otherLink=await otherSeat.locator('a').getAttribute('href');
+    tab.close();
+    await $('#detail [data-id=duet] button.chromeTab').waitFor();
+    assert.equal(await otherSeat.locator('a').getAttribute('href'),otherLink);
+    assert(!room.enabled.has('duet'));
+    await page.keyboard.press('Escape');
+    await click('#grant');
+    await otherSeat.getByRole('button',{name:L('회수','Revoke'),exact:true}).click();
+    await otherSeat.getByRole('button',{name:L('발급','Invite'),exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     await click('#grant');
     for(const id of ['muse','pickle','duet']){
       const row=$('#detail [data-id='+id+']');

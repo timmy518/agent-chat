@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     env:
-      BROWSER_CHANNEL: msedge
+      BROWSER_CHANNEL: chrome
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,3 +26,5 @@ jobs:
       - run: npm test
       - run: npm run test:ui
       - run: npm run test:profiles
+      - run: node node_modules/playwright-core/cli.js install chromium --no-shell
+      - run: npm run test:extension

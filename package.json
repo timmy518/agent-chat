@@ -1,6 +1,6 @@
 {
  "name": "agent-chat",
- "version": "0.5.0",
+ "version": "0.6.0",
  "license": "Apache-2.0",
  "private": true,
  "type": "module",
@@ -11,11 +11,13 @@
   "start": "node cli.js start",
   "demo": "node cli.js demo",
   "stop": "node cli.js stop",
-  "test": "node --test test/*.test.js",
+  "test": "node --test test/*.test.js extension/test/*.test.js",
   "test:ui": "node test/web-client.js && node test/browser.js && node test/studio.js",
   "docs:shots": "node test/studio.js --shots",
   "docs:check": "node test/docs.js",
   "test:profiles": "node test/profiles.js",
+  "test:extension": "node test/chrome-extension.js",
+  "docs:extension": "node test/chrome-extension.js --shots",
   "check:history": "node test/history.js"
  },
  "dependencies": {

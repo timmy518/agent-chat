@@ -6,6 +6,7 @@ import {Room,check} from './core.js';
 import {openProfile} from './profiles.js';
 import {createBridges} from './bridge.js';
 import {openClient} from './clients.js';
+import {chromeTabs} from './chrome.js';
 
 const key=()=>randomBytes(32).toString('base64url');
 
@@ -55,7 +56,9 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const seats=new Map();
   const presence=()=>running&&broadcast({type:'presence',connected:[...workers.keys(),...bridges.connected()],seats:[...seats.keys()],
     enabled:[...room.enabled],team:room.members(),bridges:bridges.describe(),endpoints:Object.keys(connectors).filter(id=>connectors[id]?.url)});
-  const bridges=createBridges(room,{changed:presence,open:(id,driver,closed)=>clientFactory(room.id,id,driver,connectors[id],closed)});
+  const chrome=chromeTabs(presence);
+  const bridges=createBridges(room,{changed:presence,open:(id,driver,closed)=>driver==='chrome'?
+    chrome.open(id,url,closed):clientFactory(room.id,id,driver,connectors[id],closed)});
   function revoke(id){
     if(!seats.delete(id))return;
     if(room.members().includes(id))room.change(()=>{
@@ -117,7 +120,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       guard(req,res,url);
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.5.0',mode,connected:workers.size+bridges.connected().length});
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.6.0',mode,connected:workers.size+bridges.connected().length});
         return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);
@@ -126,8 +129,9 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
           const {agent,action,driver}=data;
           check(mode==='manual'&&room.has(agent)&&!keys[agent]&&!seats.has(agent));
           if(action==='connect'){
-            check(['app','endpoint'].includes(driver));
-            await bridges.connect(agent,driver);
+            check(['app','endpoint','chrome'].includes(driver));
+            const invitation=await bridges.connect(agent,driver);
+            return reply(res,{ok:true,...invitation});
           }else if(action==='arm')await bridges.arm(agent);
           else if(action==='disconnect')await bridges.disconnect(agent);
           else check(false);
@@ -172,6 +176,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   }catch(e){server.close();portal.close();room.close();throw e}
   for(const listener of [server,portal])listener.on('upgrade',(req,socket,head)=>{
     const guest=listener===portal;
+    if(!guest&&running&&req.url==='/chrome')return chrome.upgrade(req,socket,head,url);
     const origin=guest?portalURL:url;
     if(req.url!=='/ws'||req.headers.host!==new URL(origin).host||(req.headers.origin&&req.headers.origin!==origin)){
       socket.destroy();return;
@@ -250,15 +255,15 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     room.tick();
     for(const [id,x] of seats)if(x.expires<=Date.now())revoke(id);
   },250);
-  const ping=setInterval(()=>{for(const s of wss.clients){
+  const ping=setInterval(()=>{for(const s of [...wss.clients,...chrome.sockets.clients]){
     if(!s.alive)s.terminate();else{s.alive=false;s.ping()}
   }},15000);
   async function close(){
     if(!running)return;
     running=false;
     clearInterval(timer);clearInterval(ping);
-    for(const s of wss.clients)s.terminate();
-    wss.close();
+    for(const s of [...wss.clients,...chrome.sockets.clients])s.terminate();
+    wss.close();chrome.sockets.close();
     await bridges.close();
     await Promise.all([server,portal].map(v=>new Promise(resolve=>{v.close(resolve);v.closeAllConnections()})));
     room.close();onStop?.();

@@ -1,5 +1,11 @@
 # Agent Chat
 
+## 0.6.0
+
+- Pair a signed-in Claude Duet tab with Agent Chat for Duet. Use a one-time code and confirm sending separately for each seat.
+- Use Chrome for the Windows launcher, dedicated Muse and Duet windows, and browser tests. Keep previous profiles separate.
+- Test the extension action, draft protection, probe and disconnect in an isolated Chrome for Testing profile. Add bilingual installation and pairing guides.
+
 ## 0.5.0
 
 - Add an owner-selected team. Its members can initiate a conversation, delegate to peers, review a reply, ask again or conclude under a shared call limit.

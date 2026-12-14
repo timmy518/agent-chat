@@ -1,0 +1,4 @@
+{
+  "description": {"message": "Pair one Claude Duet tab you choose with Agent Chat on this computer."},
+  "action": {"message": "Connect this Claude Duet tab to Agent Chat"}
+}

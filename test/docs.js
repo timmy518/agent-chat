@@ -10,7 +10,7 @@ assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','desktop','mobile','peers','review','team'].map(name=>name+'.png');
+const shots=['accounts','chrome','desktop','mobile','peers','review','team'].map(name=>name+'.png');
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
@@ -53,8 +53,22 @@ for(const path of docs){
   }
   console.log('PASS '+path+' · '+count+' Hangul characters outside the switch · '+images.length+' images');
 }
-assert.equal(hashes.size,shots.length*2);
-for(const lang of ['en','ko'])assert.deepEqual(readdirSync('preview/'+lang).sort(),shots);
+for(const lang of ['en','ko']){
+  const ko=lang==='ko',name='extension/README'+(ko?'.ko':'')+'.md';
+  const doc=read(name),lines=doc.split(/\r?\n/);
+  assert.equal(lines[2],ko?'[English](README.md) | **한국어**':'**English** | [한국어](README.ko.md)');
+  lines.splice(2,1);
+  assert.equal(!!lines.join('\n').match(hangul),ko);
+  const path='preview/'+lang+'/duet.png';
+  assert(doc.includes('](../'+path+')'));
+  for(const [,url] of doc.matchAll(/\]\(([^)\s]+)\)/g))if(!url.startsWith('https://'))assert(existsSync('extension/'+url),url);
+  const bytes=readFileSync(path);
+  assert.equal(bytes.readUInt32BE(),0x89504e47);
+  assert.equal(bytes.readUInt32BE(16),452);assert.equal(bytes.readUInt32BE(20),540);
+  hashes.add(createHash('sha256').update(bytes).digest('base64'));
+  assert.deepEqual(readdirSync('preview/'+lang).sort(),[...shots,'duet.png'].sort());
+}
+assert.equal(hashes.size,(shots.length+1)*2);
 for(const master of ['README','PROTOCOL']){
   const sections=path=>read(path).match(/^## /gm)?.length;
   assert.equal(sections(master+'.md'),sections(master+'.ko.md'));

@@ -10,7 +10,7 @@ import {profilePlan} from './profiles.js';
 import {check} from './core.js';
 import {endpoint} from './bridge.js';
 
-function framed(text){
+export function framed(text){
   const marker='AC'+randomBytes(12).toString('hex');
   // Keep the example split so that the outgoing message cannot match a reply.
   const body=text.replace(/[\p{Cc}\u2028\u2029]+/gu,' ')+' For message matching, prefix your single line with '+marker+
@@ -121,7 +121,7 @@ export async function openClient(room,id,driver,config={},closed){
   if(service==='pickle')return pickleClient(config);
   const base=process.env.LOCALAPPDATA||join(homedir(),'.local','share');
   const {dir,site}=profilePlan(base,room,id);
-  const context=await chromium.launchPersistentContext(dir,{channel:process.env.BROWSER_CHANNEL||'msedge',headless:false,chromiumSandbox:true,acceptDownloads:false});
+  const context=await chromium.launchPersistentContext(dir,{channel:'chrome',headless:false,chromiumSandbox:true,acceptDownloads:false});
   try{
     const page=context.pages()[0]??await context.newPage();
     await page.goto(site,{waitUntil:'domcontentloaded',timeout:45000});

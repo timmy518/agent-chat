@@ -193,6 +193,14 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
 .member{padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .member strong{color:var(--bright)}
 .member small{padding:0 4px}
+.member .chromeTab,.chromeSetup strong{color:var(--accent)}
+.chromeSetup{padding:6px 0}
+.chromeSetup ol{margin:9px 0 15px;padding-left:24px}
+.chromeSetup li{padding:4px 0 4px 3px}
+.chromeSetup li::marker{color:var(--accent)}
+.chromeSetup .bar{flex-wrap:wrap}
+.chromeSetup input{flex:1 1 140px}
+.chromeSetup [role=status]:not(:empty){color:var(--warn)}
 .qr canvas{display:block;margin:6px auto 12px;max-width:100%;image-rendering:pixelated}
 #detail textarea,#detail select,.single :is(textarea,select){display:block;width:100%;margin:7px 0;resize:vertical}
 .single{background:var(--bg)}

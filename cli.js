@@ -4,6 +4,7 @@ import {parseArgs} from 'node:util';
 import {spawn} from 'node:child_process';
 import {launch} from './server.js';
 import {demoClients} from './demo.js';
+import {chromeExecutable} from './profiles.js';
 
 const {values:opt,positionals:[cmd='start']}=parseArgs({allowPositionals:true,options:{
   lang:{type:'string'},port:{type:'string'},'portal-port':{type:'string'},'portal-origin':{type:'string'},data:{type:'string'},agents:{type:'string'},limit:{type:'string'},open:{type:'boolean'}
@@ -15,8 +16,10 @@ const read=()=>JSON.parse(readFileSync(lock,'utf8'));
 function openLocal({url,owner}){
   if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)||!/^[\w-]{43}$/.test(owner))throw Error('Invalid workspace address');
   const link=url+(en?'/?lang=en#':'/#')+owner;
-  if(process.platform==='win32')spawn('rundll32.exe',['url.dll,FileProtocolHandler',link],{windowsHide:true});
-  else console.log(link);
+  const chrome=process.platform==='win32'&&chromeExecutable();
+  if(!chrome)return console.log(link);
+  const child=spawn(chrome,['--new-tab',link],{detached:true,stdio:'ignore'});
+  child.on('error',()=>console.log(link));child.unref();
 }
 if(cmd==='stop'){
   const {url,owner}=read();

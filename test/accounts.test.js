@@ -106,6 +106,7 @@ test('Windows launch plans keep each account and room apart and accept no caller
   const room=randomUUID(),base=tmpdir();
   const plans=['muse','muse2','duet','duet2'].map(id=>profilePlan(base,room,id));
   assert.equal(new Set(plans.map(p=>p.dir)).size,4);
+  assert.equal(plans[0].dir,join(base,'AgentChat','Profiles','Chrome',room,'muse'));
   assert.notEqual(profilePlan(base,randomUUID(),'muse').dir,plans[0].dir);
   assert.deepEqual(plans[0],profilePlan(base,room,'muse'));
   assert(plans.every(p=>p.args[0]==='--user-data-dir='+p.dir));

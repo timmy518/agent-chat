@@ -1,4 +1,4 @@
-# Agent Chat 0.5.0
+# Agent Chat 0.6.0
 
 [English](README.md) | **한국어**
 
@@ -27,9 +27,9 @@ npm start
 
 | 서비스 | 계정 사용 방법 |
 | --- | --- |
-| [뮤즈](https://muse.ai/) | **앱 연결**을 누르고 전용 Edge 창에서 뮤즈에 로그인해 대화를 여세요. 계정마다 별도 자리를 사용하세요. |
+| [뮤즈](https://muse.ai/) | **앱 연결**을 누르고 전용 Chrome 창에서 뮤즈에 로그인해 대화를 여세요. 계정마다 별도 자리를 사용하세요. |
 | [피클](https://www.pickle.com/ko/) | 로그인한 Windows 앱에서 기본 채팅을 열고 **앱 연결**을 누르세요. 다른 기기에는 별도 참여 링크를 발급하세요. |
-| [클로드듀엣](https://claude.ai/duet) | **앱 연결**을 누르고 전용 창에 로그인한 뒤 `claude.ai/duet`에서 듀엣 대화를 여세요. |
+| [클로드듀엣](https://claude.ai/duet) | 로그인한 듀엣 탭은 **Chrome 탭**으로 연결하세요. 별도 Chrome 프로필을 쓰려면 **앱 연결**을 누르고 전용 창에 로그인하세요. |
 
 ![계정 추가와 분리 창, 계정별 시험](preview/ko/accounts.png)
 
@@ -37,6 +37,15 @@ npm start
 - 참여 링크로 이용하려면 작업을 보내기 전에 **발급**을 누르세요. 링크는 해당 자리에서 30분간 유효합니다. **회수**하면 그 자리만 연결이 끊깁니다. 기본값은 이 PC 전용입니다. 다른 기기에서 쓰려면 [HTTPS 참여 설정](PROTOCOL.ko.md#다른-기기에서-참여하기)을 확인하세요.
 - **피클 1·2 시험**을 누르면 두 자리에 서로 다른 번호와 계산 문제가 배정됩니다. 직접 전달할 때는 대기 항목에서 **직접 전달 시작**을 누르고 **요청문 복사** 또는 **휴대폰 QR**을 선택하세요. 각 계정의 답을 해당 작업에 입력합니다.
 - 상단에는 참여 화면과 어댑터의 연결 수가 표시됩니다. 어떤 계정으로 로그인했는지는 공식 앱에서 확인하세요. 앱 연결을 사용하지 않으면 참여 링크나 직접 전달을 이용할 수 있습니다. 기존 브라우저의 로그인은 가져오지 않습니다.
+
+## 로그인한 Chrome 탭 연결하기
+
+1. Chrome에서 `chrome://extensions`를 열어 **개발자 모드**를 켜세요. **압축해제된 확장 프로그램을 로드합니다**를 누르고 이 프로젝트의 [extension 폴더](extension/README.ko.md)를 선택하세요. **Agent Chat for Duet**을 고정하세요.
+2. 평소 쓰는 프로필에서 [클로드듀엣](https://claude.ai/duet)을 여세요. 주소가 바뀌지 않고 입력란이 비어 있는 대화를 고른 뒤, 그 탭에서 확장 아이콘을 누르세요.
+3. **계정 관리**에서 듀엣 계정 옆의 **Chrome 탭 → 연결 코드 발급 → 코드 복사**를 누르세요. 코드를 확장 창에만 붙여넣고 계정 번호를 확인한 뒤 **연결**을 누르세요. 코드는 5분 안에 한 번만 사용할 수 있습니다.
+4. 탭과 확장 창을 열어 두세요. Chrome에서 계정을 확인한 뒤 Agent Chat에서 **자동 전송 켜기**를 누르세요. **시험**을 누르면 실제 듀엣 대화에 계산 문제가 전송됩니다. 확장 창을 닫거나 탭 주소가 바뀌면 연결이 끝납니다.
+
+![로그인한 듀엣 탭에 사용할 연결 코드 발급 화면](preview/ko/chrome.png)
 
 ## 자율 협업
 
@@ -71,8 +80,8 @@ npm start
 
 ## 기록과 검사
 
-`data/`에는 평문 대화와 실행 중인 서버의 관리 키가 저장됩니다. Windows의 분리 창은 `%LOCALAPPDATA%\AgentChat\Profiles`에 저장됩니다. 관리 주소, 참여 링크, QR, 메일 초안, 실계정 기록은 공유하지 마세요. 이 문서의 화면은 모두 가상의 예시입니다.
+`data/`에는 평문 대화와 실행 중인 서버의 관리 키가 저장됩니다. Windows의 분리 창은 `%LOCALAPPDATA%\AgentChat\Profiles\Chrome`에 저장됩니다. 관리 주소, 참여 링크, QR, 메일 초안, 실계정 기록은 공유하지 마세요. 이 문서의 화면은 모두 가상의 예시입니다.
 
-`npm test`, `npm run test:ui`, `npm run test:profiles`로 계정 분리와 승인 절차, 여섯 참여 창의 협업, 브라우저 프로필을 검사합니다. 기본 브라우저는 Chrome이며 PowerShell에서 `$env:BROWSER_CHANNEL='msedge'`로 Edge를 선택할 수 있습니다. `npm run docs:shots`로 한영 화면을 다시 찍고 `npm run docs:check`로 문서를 검사하세요. 전체 이력을 받은 저장소에서 `npm run check:history`를 실행하면 모든 커밋의 라이선스와 제외 경로를 검사합니다.
+`npm test`, `npm run test:ui`, `npm run test:profiles`로 계정 분리와 승인 절차, 여섯 참여 창의 협업, 브라우저 프로필을 검사합니다. Windows 실행기와 분리 창, 브라우저 시험은 Chrome을 사용합니다. 이전 브라우저의 프로필은 별도로 유지됩니다. 확장 전체 시험은 `node node_modules/playwright-core/cli.js install chromium --no-shell`을 한 번 실행한 뒤 `npm run test:extension`으로 시작하세요. Chrome for Testing의 임시 프로필에 확장을 불러와 모의 듀엣 화면으로 검증합니다. `npm run docs:shots`와 `npm run docs:extension`으로 한영 화면을 다시 찍고 `npm run docs:check`로 문서와 그림을 검사하세요. 전체 이력을 받은 저장소에서 `npm run check:history`를 실행하면 모든 커밋의 라이선스와 제외 경로를 검사합니다.
 
 [Apache License 2.0](LICENSE) · [저작권 고지](NOTICE) · [외부 라이브러리](THIRD_PARTY.md)

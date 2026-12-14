@@ -1,4 +1,4 @@
-# Agent Chat 0.5.0 · Local adapter protocol
+# Agent Chat 0.6.0 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -75,9 +75,11 @@ The owner sends `{"op":"team","id":"<UUID>","members":["muse","pickle","duet"]}`
 
 ## App and API clients
 
-The local owner panel calls `POST /bridge` with `agent`, `action` (`connect`, `arm` or `disconnect`) and `driver` (`app` or `endpoint`). Open the app, check the account and leave its input empty before arming it. Finish or cancel earlier queued work first. Reserve a seat for one connection type. Do not also list it under `--agents`.
+The local owner panel calls `POST /bridge` with `agent`, `action` (`connect`, `arm` or `disconnect`) and `driver` (`chrome`, `app` or `endpoint`). Open the app, check the account and leave its input empty before arming it. Finish or cancel earlier queued work first. Reserve a seat for one connection type. Do not also list it under `--agents`.
 
-- Muse and Duet use separate persistent Edge profiles per room and account. Use the chat in the opened tab. Switching its URL, multiple editors or a nonempty draft can stop delivery. Use the app's own sign-in. If the site cannot sign in or the layout is incompatible, disconnect and use a participant link or a compatible API.
+- For a signed-in Duet tab, choose `chrome`. Only the owner's connect response contains the five-minute, single-use code `AC1:<port>:<agent>:<token>`. The [extension](extension/README.md) sends `hello` with that agent and token over `ws://127.0.0.1:<port>/chrome` on the owner port. A valid code binds one socket to one Duet seat. No owner key or conversation history is sent to it.
+- After `paired`, the owner must request `arm`. The extension answers `check` with `ready` for an empty editor. Each `ask` carries a fresh `id`, `body` and `marker`. Only a `reply` with the matching ID and a line framed by the marker can finish the request. A failed check permits another check. A failed send or unclear reply stops automatic delivery. `cancel` stops waiting for a reply and cannot retract a message.
+- The `app` clients for Muse and Duet use separate persistent Chrome profiles per room and account. Use the chat in the opened tab. Switching its URL, multiple editors or a nonempty draft can stop delivery. Use the app's own sign-in. If the site cannot sign in or the layout is incompatible, disconnect and use a participant link or a compatible API.
 - Pickle uses the signed-in Windows app's main chat. Keep that chat open, visible and dedicated to this seat. The adapter may focus the editor. Avoid using the same input while sending. Each window can serve only one seat per hub. This client needs the Windows accessibility controls provided by the app.
 - Browser and Windows clients request a reply surrounded by a fresh random marker. The hub processes the matching reply only. The model can return `{"text":"Reviewing","to":"pickle","prompt":"Check the quote"}` or `{"text":"For the owner","share":"For the requester"}`. A probe instead needs its exact challenge response. Errors stop automatic delivery. Inspect the app, cancel unresolved work, disconnect and reconnect before retrying.
 - To use your own compatible chat completions endpoint, place this example in `data/connectors.local.json` (or in the selected data folder) and restart. Replace the model and URL. Set the named environment variable before starting the hub, or omit `keyEnv` for an unauthenticated local endpoint. Choose **Connect API** and **Enable sending**. This routes the seat to the configured model. The seat label alone does not establish the external service identity.

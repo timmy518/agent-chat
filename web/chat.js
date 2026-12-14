@@ -133,6 +133,68 @@ class AgentChat extends HTMLElement {
       if(!dialog.open)dialog.showModal();
     }
     $('#teamMenu').onclick=teamSettings;
+    function chromeSetup(agent){
+      const box=$('#detail'),sheet=el('section','chromeSetup');
+      sheet.id='pairing';sheet.dataset.agent=agent;
+      $('#title').textContent=labels[agent]+' · '+T('Chrome 탭 연결');
+      const steps=el('ol'),status=el('p','info'),actions=el('div','bar');
+      status.setAttribute('role','status');
+      for(const text of [
+        '처음에는 chrome://extensions에서 개발자 모드를 켜고 압축해제된 확장 프로그램 로드로 Agent Chat의 extension 폴더를 선택하세요.',
+        '로그인한 claude.ai/duet 탭에서 Agent Chat for Duet 아이콘을 누르세요.',
+        '아래에서 코드를 발급해 확장 창에만 붙여넣으세요. 탭과 확장 창을 모두 열어 두세요.'
+      ])steps.append(el('li','',T(text)));
+      const back=button(T('계정 관리'),()=>$('#grant').click());
+      const issue=button(T('연결 코드 발급'),async()=>{
+        issue.disabled=true;
+        try{
+          const {code}=await local('/bridge',{agent,action:'connect',driver:'chrome'});
+          if(!sheet.isConnected||!dialog.open)return;
+          const field=el('input');
+          field.readOnly=true;field.type='password';field.autocomplete='off';
+          field.setAttribute('aria-label',T('일회용 연결 코드'));field.value=code;
+          const copy=button(T('코드 복사'),async()=>{
+            try{await navigator.clipboard.writeText(code);status.textContent=T('복사했습니다.')}
+            catch{field.type='text';field.select();status.textContent=T('Ctrl+C로 선택한 코드를 복사하세요.')}
+          },'primary');
+          const cancel=button(T('연결 해제'),async()=>{
+            try{await local('/bridge',{agent,action:'disconnect'})}
+            catch{status.textContent=T('연결 후 다시 시도하세요.')}
+          },'danger');
+          actions.replaceChildren(field,copy,cancel);
+          status.textContent=T('5분 안에 한 번만 사용할 수 있습니다. 코드를 채팅에 보내지 마세요.');
+          copy.focus();
+        }catch{issue.disabled=false;status.textContent=T('진행 중인 작업이나 기존 연결을 먼저 확인하세요.')}
+      },'primary');
+      actions.append(issue,back);
+      sheet.append(el('strong','','Agent Chat for Duet'),steps,actions,status,
+        el('p','info',T('탭 연결 후 계정 관리에서 자동 전송을 켜야 요청이 전송됩니다.')));
+      box.replaceChildren(sheet);issue.focus();
+    }
+    dialog.addEventListener('close',()=>{if(!dialog.open)$('#pairing')?.remove()});
+    function updateChrome(next){
+      const previous=bridges;bridges=next;
+      if(!dialog.open)return;
+      const sheet=$('#pairing'),accounts=$('#teamSettings');
+      if(!sheet&&!accounts)return;
+      for(const id of names){
+        const prev=previous[id],now=next[id];
+        if(prev?.driver!=='chrome'&&now?.driver!=='chrome'||prev?.status===now?.status)continue;
+        if(sheet){
+          if(sheet.dataset.agent!==id||now?.status==='opening'||now?.status==='pairing')continue;
+          $('#grant').click();
+          $('#detail [data-id="'+id+'"]')?.scrollIntoView({block:'nearest'});
+        }else{
+          // Other rows can contain one-time invitation links. Keep them intact.
+          $('#detail [data-id="'+id+'"]')?.replaceWith(memberRow(id,$('#detail [role=status]')));
+          accounts.textContent=team.length?T('자율 협업 중')+' · '+team.length:T('자율 협업');
+        }
+        const message=!now?'연결을 종료했습니다.':now.status==='waiting'?'Chrome 탭이 연결되었습니다. 계정과 빈 입력란을 확인한 뒤 자동 전송을 켜세요.':
+          now.status==='ready'?'이제 이 계정에 배정하는 요청은 앱으로 전송됩니다.':now.status==='error'?'회신 확인 필요':'코드 입력 대기';
+        $('#detail [role=status]').textContent=labels[id]+' · '+T(message);
+        if(sheet)break;
+      }
+    }
     function bridgeControls(agent,row,info){
       const state=bridges[agent]?.status;
       const control=(label,action,driver='app')=>{
@@ -152,10 +214,16 @@ class AgentChat extends HTMLElement {
         b.dataset.action=action;b.dataset.driver=driver;row.append(b);
       };
       if(!state){
+        if(serviceOf(agent)==='duet'){
+          const tab=button(T('Chrome 탭'),()=>chromeSetup(agent),'chromeTab');
+          tab.title=T('Chrome 탭 연결');row.append(tab);
+        }
         control('앱 연결','connect');
         if(endpoints.includes(agent))control('API 연결','connect','endpoint');
       }else{
+        if(bridges[agent].driver==='chrome')row.append(el('small','chromeTab',T('Chrome 탭')));
         if(state==='waiting')control('자동 전송 켜기','arm');
+        else if(state==='pairing')row.append(el('small','',T('코드 입력 대기')));
         else row.append(el('small',state==='error'?'warning':'',T(state==='ready'?'자동 전송 중':state==='error'?'회신 확인 필요':'연결 중')));
         control('연결 해제','disconnect');
       }
@@ -177,7 +245,7 @@ class AgentChat extends HTMLElement {
         }));
       }
       const manage=button(team.length?T('자율 협업 중')+' · '+team.length:T('자율 협업'),teamSettings,'primary');manage.id='teamSettings';
-      box.append(manage,el('p','info',T('앱 연결 후 자동 전송을 켜면 해당 계정의 요청과 공유 요약을 외부 앱에 보냅니다. 뮤즈와 듀엣은 전용 창에서, 피클은 Windows 앱에서 로그인하세요.')),
+      box.append(manage,el('p','info',T('자동 전송을 켜면 요청과 공유 요약을 해당 앱으로 보냅니다. 듀엣은 로그인한 Chrome 탭을 연결할 수 있습니다. 앱 연결은 전용 Chrome 창이나 피클 Windows 앱을 사용합니다.')),
         buttons,info,
         el('p','info',remotePortal?T('HTTPS 참여 링크를 가진 사람은 30분간 해당 자리에서 요청을 읽고 답할 수 있습니다. 해당 계정에만 전달하세요.'):T('참여 링크는 이 PC에서 30분간 유효합니다. 받은 사람은 그 자리로 요청을 읽고 답할 수 있습니다. 앱 로그인과는 별개입니다.')));
       const trials=el('div','additions');
@@ -185,7 +253,11 @@ class AgentChat extends HTMLElement {
         trials.append(button(T(label)+T(' 1·2 시험'),()=>probe([service,service+'2'])));
       }
       box.append(trials,el('p','info',T('두 자리에 다른 시험 번호를 보냅니다. 미접속 계정은 직접 전달할 수 있습니다.')));
-      for(const agent of names){
+      for(const agent of names)box.append(memberRow(agent,info));
+      box.append(el('p','info',T('참여 링크를 이용하면 다른 기기에서도 계정별로 협업할 수 있습니다.')));
+      if(!dialog.open)dialog.showModal();
+    };
+    function memberRow(agent,info){
         const issued=seats.includes(agent);
         const row=el('div','bar member'),exists=enabled.includes(agent)&&!issued;
         row.dataset.id=agent;
@@ -215,17 +287,14 @@ class AgentChat extends HTMLElement {
         if(!issued&&(!exists||bridges[agent]))bridgeControls(agent,row,info);
         if(!bridges[agent]&&serviceOf(agent)!=='pickle'){
           row.append(button(T('분리 창 열기'),async()=>{
-            try{await local('/profile',{agent});info.textContent=labels[agent]+T(' 전용 Edge 창을 요청했습니다. 해당 계정으로 로그인한 뒤 사용하세요.')}
-            catch{info.textContent=T('이 기능은 Edge가 설치된 Windows에서 사용할 수 있습니다.')}
+            try{await local('/profile',{agent});info.textContent=labels[agent]+T(' 전용 Chrome 창을 요청했습니다. 해당 계정으로 로그인한 뒤 사용하세요.')}
+            catch{info.textContent=T('이 기능은 Chrome이 설치된 Windows에서 사용할 수 있습니다.')}
           }));
         }else if(!bridges[agent])row.append(el('small','',T('공식 앱 · 기기별')));
         if(!bridges[agent]||bridges[agent].status==='ready')row.append(button(T('시험'),()=>probe([agent])));
         if(!bridges[agent])row.append(b);
-        box.append(row);
-      }
-      box.append(el('p','info',T('참여 링크를 이용하면 다른 기기에서도 계정별로 협업할 수 있습니다.')));
-      if(!dialog.open)dialog.showModal();
-    };
+        return row;
+    }
     const activeLabels=()=>Object.fromEntries(names.map(k=>[k,labels[k]]));
     function detail(id){
       const j=jobs.get(id);if(!j)return;
@@ -446,7 +515,8 @@ class AgentChat extends HTMLElement {
           case 'history':m.events.forEach(apply);break;
           case 'presence':
             online=m.connected;seats=m.seats;enabled=m.enabled;
-            team=m.team??[];bridges=m.bridges??{};endpoints=m.endpoints??[];
+            team=m.team??[];endpoints=m.endpoints??[];
+            updateChrome(m.bridges??{});
             if(!demo){
               const activeApps=Object.values(bridges).filter(b=>b.status==='ready').length;
               $('#mode').textContent=team.length?T('자율 협업 중')+' · '+team.length:activeApps?T('자동 전송 중')+' · '+activeApps:enabled.length?T('참여 모드'):T('직접 전달');
