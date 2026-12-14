@@ -20,6 +20,12 @@ Use one signed-in Claude Duet tab with Agent Chat on the same computer. The exte
 4. Paste only your own code into the extension window. Check the account and local port, then select **Connect**. Each code works once within five minutes. Never post it in a chat.
 5. Keep both windows open. In Agent Chat, verify the account again and select **Enable sending**. Pairing alone sends no prompt.
 
+## Optional MCP reminders
+
+For [remote MCP](../MCP-SPIKE.md), join a Duet seat first. In its MCP settings, choose **Pair reminder tab**. Paste the **ACW1** code in the extension on that account’s open Duet tab. Leave the message box empty and select **Enable reminders** in Agent Chat. Keep the tab and extension window open. A normal **AC1** connection sends full requests and cannot act as a reminder tab.
+
+If a new request stays unread for six seconds, the extension sends one fixed prompt asking Duet to check `agentchat_inbox`. The minimum interval is 30 seconds. The tab receives no task data or secrets. MCP handles delivery and replies. A sent reminder does not prove the app ran a tool. Use **Disconnect reminder tab** to keep MCP access or **Revoke access** to end both.
+
 ## Stop or recover
 
 Select **Disconnect** or close the extension window. Closing, reloading or changing the address of the selected tab also ends the connection. To reconnect, disconnect any old entry in Agent Chat, generate a new code and click the icon again. A different tab cannot take over.

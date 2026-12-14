@@ -1,6 +1,6 @@
 {
  "name": "agent-chat",
- "version": "0.7.0",
+ "version": "0.7.1",
  "license": "Apache-2.0",
  "private": true,
  "type": "module",
@@ -9,14 +9,16 @@
  },
  "scripts": {
   "start": "node cli.js start",
+  "start:mcp": "node cli.js start --mcp-local --port 47889 --data data/mcp-lab",
+  "stop:mcp": "node cli.js stop --data data/mcp-lab",
   "demo": "node cli.js demo",
   "stop": "node cli.js stop",
   "test": "node --test test/*.test.js extension/test/*.test.js",
-  "test:ui": "node test/web-client.js && node test/browser.js && node test/studio.js",
-  "docs:shots": "node test/studio.js --shots",
+  "test:ui": "node test/web-client.js && node test/browser.js && node test/studio.js && node test/mcp-panel.js",
+  "docs:shots": "node test/studio.js --shots && node test/mcp-panel.js --shots",
   "docs:check": "node test/docs.js",
   "test:profiles": "node test/profiles.js",
-  "test:extension": "node test/chrome-extension.js",
+  "test:extension": "node test/chrome-extension.js && node --test test/mcp-reminder.js",
   "docs:extension": "node test/chrome-extension.js --shots",
   "check:history": "node test/history.js"
  },

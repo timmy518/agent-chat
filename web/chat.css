@@ -39,6 +39,8 @@ label,.line,.bar,.byline,.tabs,#targets,.brand,#badges,header{display:flex;align
 .muse{--color:var(--muse);--tint:#211e30}
 .pickle{--color:var(--pickle);--tint:#102625}
 .duet{--color:var(--duet);--tint:#2b201a}
+.mcp{--color:#8ecbff;--tint:#132736}
+#mcpFilter[hidden]{display:none}
 .wrap{height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);isolation:isolate}
 header{height:34px;flex:none;background:var(--accent);color:var(--on-accent);padding:0 9px;gap:8px;position:relative;z-index:6}
 .brand{white-space:nowrap;gap:7px;letter-spacing:-.25px}
@@ -194,6 +196,16 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
 .member strong{color:var(--bright)}
 .member small{padding:0 4px}
 .member .chromeTab,.chromeSetup strong{color:var(--accent)}
+.mcpButton,.mcpSetup>.bar strong{color:#8ecbff}
+.mcpSetup .bar{flex-wrap:wrap}
+.mcpSetup>.bar{margin:0 0 12px}
+#detail .mcpSetup select{width:auto;margin:0;max-width:100%}
+.mcpSetup select:disabled{opacity:1}
+.mcpStep{margin:10px 0;padding:12px;border:1px solid var(--line2);border-radius:6px;background:var(--bg)}
+.mcpStep .bar b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#163654;color:#a6d6ff;font-size:13px;margin-right:3px}
+.mcpStep .bar strong{color:var(--bright)}
+.mcpSetup .expiry{margin:12px 0;color:var(--muted)}
+.mcpSetup [role=status]:not(:empty){color:var(--accent)}
 .chromeSetup{padding:6px 0}
 .chromeSetup ol{margin:9px 0 15px;padding-left:24px}
 .chromeSetup li{padding:4px 0 4px 3px}

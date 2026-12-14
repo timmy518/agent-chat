@@ -10,7 +10,7 @@ export function chromeTabs(changed,{ttl=300000}={}){
   const invitations=new Map();
   const sockets=new WebSocketServer({noServer:true,maxPayload:128*1024,perMessageDeflate:false});
 
-  function open(agent,origin,closed){
+  function open(agent,origin,closed,wakeOnly=false){
     check(serviceOf(agent)==='duet');
     const token=randomBytes(32).toString('base64url');
     const expires=Date.now()+ttl;
@@ -44,11 +44,11 @@ export function chromeTabs(changed,{ttl=300000}={}){
         socket.send(JSON.stringify({type,id,...fields}));
       });
     }
-    invitations.set(token,{agent,expires,attach(s){
+    invitations.set(token,{agent,expires,wakeOnly,attach(s){
       clearTimeout(expiry);invitations.delete(token);
       socket=s;
       s.on('close',()=>{if(!ended)closed()});
-      s.send(JSON.stringify({type:'paired',agent}));
+      s.send(JSON.stringify({type:'paired',agent,...(wakeOnly?{wakeOnly:true}:{})}));
       changed();
       return m=>{
         // A late response after cancellation cannot complete the next request.
@@ -56,6 +56,8 @@ export function chromeTabs(changed,{ttl=300000}={}){
         if(m.type==='error')return pending.finish(new Error('Tab unavailable'));
         if(pending.type==='check'){
           check(m.type==='ready');pending.finish();
+        }else if(pending.type==='wake'){
+          check(m.type==='notified');pending.finish();
         }else{
           check(m.type==='reply'&&typeof m.line==='string');
           pending.finish(null,m.line);
@@ -64,9 +66,11 @@ export function chromeTabs(changed,{ttl=300000}={}){
     }});
     return {
       get paired(){return !!socket},
-      invitation:()=>({code:['AC1',new URL(origin).port||'80',agent,token].join(':'),expires}),
+      invitation:()=>({code:[wakeOnly?'ACW1':'AC1',new URL(origin).port||'80',agent,token].join(':'),expires}),
       ready:()=>request('check',{},AbortSignal.timeout(10000)),
+      wake(signal){check(wakeOnly);return request('wake',{},signal)},
       async ask(text,signal){
+        check(!wakeOnly);
         const frame=framed(text);
         check(frame.body.length<=100000);
         const line=await request('ask',frame,signal);
@@ -93,7 +97,7 @@ export function chromeTabs(changed,{ttl=300000}={}){
           const m=JSON.parse(raw);
           if(receive)return receive(m);
           const invite=invitations.get(m.token);
-          check(m.type==='hello'&&invite&&invite.agent===m.agent&&invite.expires>Date.now());
+          check(m.type==='hello'&&invite&&invite.agent===m.agent&&invite.expires>Date.now()&&invite.wakeOnly===(m.wakeOnly===true));
           clearTimeout(timeout);
           receive=invite.attach(s);
         }catch{s.close(1008)}

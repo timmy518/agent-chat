@@ -85,7 +85,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
   const field=$('#compose textarea'),wrap=$('.wrap'),pane=$('#scroll');
   const pref=(key,value)=>{try{if(value!==undefined)localStorage.setItem('agent-chat.ui.'+key,JSON.stringify(value));return JSON.parse(localStorage.getItem('agent-chat.ui.'+key))}catch{return null}};
   let selected=[],multi=false,tab='muse',signature='',map=new Map(),items=new Map(),saved={},loaded='',lastRead={},ctrl=!!pref('ctrl'),drawer=pref('drawer')!==false;
-  const groups=['muse','pickle','duet'];
+  const groups=Object.keys(services);
   const title=id=>state().labels[id]||T('이전 참여자');
   const badge=id=>el('span','chip '+(serviceOf(id)||''),title(id));
   // Keep unfinished messages in the current tab only, never in browser storage.
@@ -153,6 +153,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
   for(const id of [...groups,'user']){
     const check=el('input');check.type='checkbox';check.checked=true;
     const label=el('label');label.append(check,T(services[id]||'사용자 입력'));filters.append(label);
+    if(id==='mcp'){label.id='mcpFilter';label.hidden=true}
     check.onchange=()=>{if(check.checked)excluded.delete(id);else excluded.add(id);render()};
   }
   $('#search').oninput=()=>render();$('#statusFilter').onchange=()=>render();
@@ -263,6 +264,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     tabs.replaceChildren();targets.replaceChildren();
     for(const service of [...groups,'multi']){
       const batch=service==='multi';
+      if(!batch&&!names.includes(service))continue;
       const on=batch?multi:!multi&&tab===service&&selected.length>0;
       const b=button(batch?T('여러 계정'):T(services[service]),()=>{
         if(batch)choose(selected,true);
@@ -298,8 +300,10 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     $('#gear').hidden=!demo;$('#grant').hidden=$('#accountBtn').hidden=$('#invite').hidden=demo;
     $('#dot').classList.toggle('connected',ready);
     $('#badges').replaceChildren();
+    $('#mcpFilter').hidden=!names.includes('mcp');
     for(const service of groups){
       const ids=names.filter(id=>serviceOf(id)===service);
+      if(!ids.length)continue;
       const b=button('',()=>{work();$('#people [data-service="'+service+'"]')?.scrollIntoView({block:'nearest'})},service);
       b.append(el('strong','',T(services[service])),document.createTextNode(' '+T(demo?'모의':'접속')+' '),
         el('em','',ids.filter(id=>online.includes(id)).length+'/'+ids.length));

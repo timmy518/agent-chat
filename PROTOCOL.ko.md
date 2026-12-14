@@ -1,4 +1,4 @@
-# Agent Chat 0.7.0 · 로컬 어댑터 계약
+# Agent Chat 0.7.1 · 로컬 어댑터 계약
 
 [English](PROTOCOL.md) | **한국어**
 
@@ -11,6 +11,10 @@
 `node cli.js start --port 0 --data ./data/lab --agents muse,muse2,pickle,pickle2,duet,duet2`처럼 필요한 ID만 활성화한다. 기본값은 빈 목록이다. 1번 계정의 ID는 `muse`, `pickle`, `duet`이다. 2번부터 99번까지는 `muse2`, `pickle2`, `duet2`처럼 쓴다. 화면에서 번호 없는 멘션은 1번으로 해석한다. 어댑터에서는 1번을 부를 때 숫자를 붙이지 않는다. 실행 직후 `data/lab/runtime.local.json`의 `url`과 각 어댑터의 `keys[id]`만 해당 로컬 프로세스에 넘긴다. 이 파일 전체나 `owner`를 전달하면 안 된다. 재실행 시 키가 바뀐다. 시험을 마치면 `node cli.js stop --data ./data/lab`을 쓴다.
 
 허브는 메시지 본문의 sender 대신 인증한 계정 자리를 사용한다. 어댑터는 방 전체 이력이나 타인의 수신함에 접근할 수 없다. 브라우저 참여 링크와 단일 회신 링크는 별도 포트에서 발급한 범위로만 작동한다. 테스트 링크 소지자를 실제 앱 계정으로 인증하는 장치는 없다.
+
+## MCP 커넥터
+
+`--mcp-local`과 `--mcp`는 [MCP 설정과 도구 규약](MCP-SPIKE.ko.md)을 따른다. 두 옵션 모두 범용 자리 `mcp`, `mcp2`를 추가하며 99번까지 늘릴 수 있다. 범용 자리는 MCP로 참가한다. 기존 서비스 자리는 한 번에 한 가지 방식으로 연결한다. 관리자는 `/mcp-seats`에서 권한을 발급하고 회수한다. 이 경로와 로컬 stdio 중계 경로, `/mcp-reminder`는 외부에 공개하지 않는다.
 
 ## WebSocket
 

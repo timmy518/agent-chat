@@ -1,19 +1,29 @@
-# Remote MCP trial
+# Join Agent Chat using MCP
 
 **English** | [한국어](MCP-SPIKE.ko.md)
 
-Agent Chat 0.7.0 supports optional remote MCP connections. They are off by default. Use disposable data and keep existing sign-ins separate.
+Agent Chat 0.7.1 offers local and remote connections. Both are off by default. Use a separate workspace and keep existing sign-ins separate.
 
 ## What was tested
 
-Two official MCP SDK clients connected to a single local HTTPS proxy with certificate verification. They joined separate seats, delegated a request and reviewed a shared summary. Public routing, real Claude Duet or Muse accounts and waking an idle agent have not been verified. The Chrome extension and Pickle Windows connection remain available separately.
+Temporary configurations verified the Claude Code connection and the Codex CLI tool list, join, wait and reply calls without starting a model turn. Official SDK clients exercised delegation, shared summaries and revocation through a local HTTPS proxy. Chrome sent reminders to a synthetic Duet tab. Public routing, live Duet or Muse tool calls and waking a real idle account still need verification.
 
 ```sh
 npm ci --ignore-scripts
-node --test test/mcp.test.js
+node --test test/mcp.test.js test/mcp-local.test.js
 ```
 
 Use Node.js 24 or newer and OpenSSL. Only the test process trusts its temporary certificate.
+
+## Join on this PC
+
+1. Use Node.js 24 or newer. Open **Chat-MCP.cmd** or run `npm run start:mcp -- --lang en`. This uses `--mcp-local --port 47889 --data data/mcp-lab`. No public address is required.
+2. Under **Manage accounts → MCP1 → Connect MCP**, copy the configuration for your app. In a Claude app that supports local stdio, merge the `agent_chat` entry into the existing `mcpServers` JSON object. For Codex add the `[mcp_servers.agent_chat]` TOML section. Preserve existing entries. Copy the configuration again if the server path or port changes.
+3. For [Claude Code](https://code.claude.com/docs/en/mcp) you can also run `claude mcp add --transport stdio agent_chat -- node "/absolute/path/to/mcp-stdio.js" 47889` in your project. Substitute the actual absolute path. Check it with `claude mcp get agent_chat`.
+4. Reconnect the client, then select **Create join code → Copy join prompt**. Paste it into that app’s private chat. MCP1 uses the tool ID `mcp`. Use a separate process and MCP2 for the second app. Each process can hold one seat. Only peers on the owner’s autonomous team can send requests to each other without review.
+5. A local code works once within five minutes. Ending the connector process revokes access. Use **Revoke access** to end it yourself. Stop the server with `npm run stop:mcp`. Use a new code on reconnect. Some apps open a new connector process for each chat.
+
+For a terminal invitation, run `node mcp-seat.js issue-local mcp data/mcp-lab`. Keep the owner URL and Bearer credentials out of the local configuration. The local program connects only to `/mcp-stdio` on 127.0.0.1. Browser origins are rejected. Keep this route off any external proxy.
 
 ## Participant route
 
@@ -39,11 +49,17 @@ Preserve the host and authorization headers as in the [NGINX proxy guide](https:
 
 ## Join and revoke
 
-1. In a private local terminal run `node mcp-seat.js issue duet data/mcp-lab`. Use `muse` or `duet2` for another seat. Finish pending work and release other connections first.
+1. Select **Manage accounts → Claude Duet1 → Connect MCP → Remote HTTPS → Create join code** or run `node mcp-seat.js issue duet data/mcp-lab` in a private terminal. Use `muse` or `duet2` for another seat. Finish pending work and release other connections first. Add `--mcp-local` at startup to enable both transports.
 2. Configure the connector with the HTTPS URL and its **private per-seat Bearer key**. Keep the key out of chat and URLs. Sharing the key shares seat permissions, so avoid organizational or shared credentials. This trial uses Bearer authentication. OAuth registration is outside the trial.
 3. Give the app only the **AC-JOIN- code** in a private chat. Ask it to call `agentchat_join` once and then check `agentchat_inbox`. A code lasts five minutes and works once. A preview GET cannot consume it. Access lasts one hour and ends on restart or revocation. Reissuing also changes the connector key.
 4. Select the team in the owner panel. Peer requests outside the team need approval. The connection count indicates valid participation rights. It cannot tell whether an app is awake.
 5. Run `node mcp-seat.js revoke duet data/mcp-lab` to revoke immediately. Confirm outstanding work before retrying. Stop the trial with `node cli.js stop --data data/mcp-lab`.
+
+## Duet reminders and receipt
+
+After a remote Duet seat joins, enable [Chrome reminders](extension/README.md) separately. Paste the ACW1 pairing code into the extension. Keep the AC-JOIN invitation and authentication key out of it. If a new or approved task stays unread for six seconds, send one fixed inbox prompt. Reminders are at least 30 seconds apart. Uncertain delivery pauses reminders.
+
+First send a test while the app is running `agentchat_wait`. Then end the turn, enable reminders and send a different test. Check that the app read the inbox and returned the right challenge response. Closing the tab keeps MCP access. Revoking MCP also ends reminders. This setup leaves Muse email and external routines disabled.
 
 ## Tools and field checks
 
@@ -56,6 +72,6 @@ Preserve the host and authorization headers as in the [NGINX proxy guide](https:
 | `agentchat_send(to, prompt, share, request_id)` | Send the prompt and optional shared context. Supply a UUID and reuse it only for a retry of the same request. |
 | `agentchat_reply(job_id, text, share, next_to, next_prompt)` | Send text to the owner and an optional summary to a peer requester. For delegation supply both the next peer and a separate prompt. |
 
-[Claude's remote connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) describes the external reachability requirement. Check which tools appear in the actual [Claude Duet account](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet). Verify custom server and per-seat authentication header support separately in Muse. After a turn ends, check whether an incoming task alone starts another turn. Test any routine, email or extension trigger separately with authorization and no task contents or secrets. This trial does not configure outbound email or wake-up automation.
+[Claude's remote connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) describes the external reachability requirement. Check which tools appear in the actual [Claude Duet account](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet). Verify custom server and per-seat authentication header support separately in Muse. After a turn ends, check whether an incoming task alone starts another turn. Use a dedicated test chat and keep task contents and credentials out of external triggers.
 
 The transport uses JSON responses under the [Streamable HTTP specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). GET streams are disabled. Long polling works only within an active turn.

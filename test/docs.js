@@ -10,7 +10,7 @@ assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','chrome','desktop','mobile','peers','review','team'].map(name=>name+'.png');
+const shots=['accounts','chrome','desktop','mcp','mobile','peers','review','team'].map(name=>name+'.png');
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';

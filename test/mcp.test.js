@@ -1,76 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
-import {execFileSync} from 'node:child_process';
-import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createServer as https} from 'node:https';
-import {createServer,request} from 'node:http';
-import {getCACertificates,setDefaultCACertificates} from 'node:tls';
-import {Client} from '@modelcontextprotocol/sdk/client/index.js';
-import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {launch} from '../server.js';
 import {Room} from '../core.js';
 import {createParticipants} from '../mcp.js';
+import {setup,command,post} from './mcp-fixture.js';
 
-const origin='https://mcp.example.test';
-const listen=async s=>{s.listen(0,'127.0.0.1');await once(s,'listening');return s.address().port};
-const openPort=async()=>{const s=createServer(),port=await listen(s);await new Promise(resolve=>s.close(resolve));return port};
-const command=(r,op,params)=>r.command('user',{op,id:randomUUID(),...params});
-const post=(url,token,body,extra={})=>fetch(url,{method:'POST',headers:{
-  'Content-Type':'application/json',Authorization:'Bearer '+token,Accept:'application/json, text/event-stream',...extra
-},body:JSON.stringify(body)});
-async function setup(t){
-  const dir=mkdtempSync(join(tmpdir(),'ac-mcp-'));
-  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
-  const win='C:\\Program Files\\Git\\usr\\bin\\openssl.exe';
-  const openssl=existsSync(win)?win:'openssl';
-  execFileSync(openssl,['req','-x509','-nodes','-newkey','rsa:2048','-keyout','key.pem','-out','crt.pem','-days','1',
-    '-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{cwd:dir,stdio:'pipe',windowsHide:true});
-  const cert=readFileSync(join(dir,'crt.pem'),'utf8'),orig=getCACertificates();
-  setDefaultCACertificates([...orig,cert]);t.after(()=>setDefaultCACertificates(orig));
-  const portalPort=await openPort();
-  const app=await launch({mcp:true,portalOrigin:origin,portalPort});
-  t.after(()=>app.close());
-  const proxy=https({key:readFileSync(join(dir,'key.pem')),cert},(req,res)=>{
-    if(req.url!=='/mcp'){res.writeHead(404);res.end();return}
-    const upstream=request({hostname:'127.0.0.1',port:portalPort,path:req.url,method:req.method,
-      headers:{...req.headers,host:new URL(origin).host}},incoming=>{
-      res.writeHead(incoming.statusCode,incoming.headers);incoming.pipe(res);
-    });
-    upstream.on('error',()=>res.destroy());
-    res.on('close',()=>upstream.destroy());
-    req.pipe(upstream);
-  });
-  const publicURL='https://127.0.0.1:'+await listen(proxy);
-  t.after(()=>{proxy.closeAllConnections();proxy.close()});
-  const endpoint=publicURL+'/mcp';
-  const owner=(action,agent,auth=app.owner)=>post(app.url+'/mcp-seats',auth,{action,agent});
-  async function issue(agent){
-    const res=await owner('issue',agent);
-    assert.equal(res.status,200);const result=await res.json();
-    assert.equal(result.url,origin+'/mcp');
-    assert.match(result.code,/^AC-JOIN-[a-zA-Z0-9_-]{43}$/);
-    return result;
-  }
-  async function connect(invite){
-    const client=new Client({name:'agent-chat-test',version:'1.0.0'});
-    const transport=new StreamableHTTPClientTransport(new URL(endpoint),{
-      requestInit:{headers:{Authorization:'Bearer '+invite.token}}
-    });
-    await client.connect(transport);
-    t.after(()=>client.close());
-    return {client,call:async(name,args={},failure=false)=>{
-      const result=await client.callTool({name:'agentchat_'+name,arguments:args});
-      assert.equal(!!result.isError,failure,name+' '+JSON.stringify(result.content).slice(0,120));
-      return result.structuredContent;
-    }};
-  }
-  return {...app,adminKey:app.owner,publicURL,endpoint,owner,issue,connect};
-}
 test('Spike off by default. Explicit HTTPS origin and fixed private participant port required',async t=>{
   const app=await launch();t.after(()=>app.close());
   assert.equal((await post(app.url+'/mcp-seats',app.owner,{action:'issue',agent:'duet'})).status,400);

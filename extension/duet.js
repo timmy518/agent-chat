@@ -112,6 +112,7 @@ export function attach(url,name){
     delete job.field;
     job.until=Date.now()+540000;
     button.click();
+    if(job?.wake)return finish('notified');
     if(job)later(read,400);
   }
   function read(){
@@ -144,10 +145,12 @@ export function attach(url,name){
       job={id:msg.id};
       const field=empty();
       if(msg.type==='check')return finish('ready');
-      check(msg.type==='ask'&&!document.body.innerText.includes(msg.marker));
+      const wake=msg.type==='wake';
+      check(wake||msg.type==='ask'&&!document.body.innerText.includes(msg.marker));
       sendButton(field); // Refuse multiple candidate buttons before touching the draft.
-      Object.assign(job,{field,body:msg.body,marker:msg.marker,until:Date.now()+4000});
-      fill(field,msg.body);
+      const body=wake?'Check agentchat_inbox once. If there is no pending request, stop.':msg.body;
+      Object.assign(job,{field,body,marker:msg.marker,wake,until:Date.now()+4000});
+      fill(field,body);
       if(job)later(prepare,80);
     }catch{if(job)finish('error')}
   }

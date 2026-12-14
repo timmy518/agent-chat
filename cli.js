@@ -7,7 +7,7 @@ import {demoClients} from './demo.js';
 import {chromeExecutable} from './profiles.js';
 
 const {values:opt,positionals:[cmd='start']}=parseArgs({allowPositionals:true,options:{
-  mcp:{type:'boolean'},
+  mcp:{type:'boolean'},'mcp-local':{type:'boolean'},
   lang:{type:'string'},port:{type:'string'},'portal-port':{type:'string'},'portal-origin':{type:'string'},data:{type:'string'},agents:{type:'string'},limit:{type:'string'},open:{type:'boolean'}
 }});
 if(opt.lang&&!['en','ko'].includes(opt.lang))throw Error('--lang en | ko');
@@ -52,7 +52,7 @@ if(cmd==='stop'){
   process.once('exit',clean);
   const config=join(data,'connectors.local.json');
   const connectors=!demo&&existsSync(config)?JSON.parse(readFileSync(config,'utf8').replace(/^\uFEFF/,'')):{};
-  const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,connectors,mcp:opt.mcp,
+  const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,connectors,mcp:opt.mcp,mcpLocal:opt['mcp-local'],
     enabled:opt.agents?.split(',').filter(Boolean),limit:Number(opt.limit??8),portalPort:Number(opt['portal-port']??0),portalOrigin:opt['portal-origin'],onStop:clean});
   write({url:app.url,owner:app.owner,keys:app.keys});
   if(demo)demoClients(app);

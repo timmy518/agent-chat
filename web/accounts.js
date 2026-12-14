@@ -1,6 +1,6 @@
 // The original unnumbered IDs belong to slot 1 forever, including in old databases.
-export const services=Object.freeze({muse:'뮤즈',pickle:'피클',duet:'클로드듀엣'});
-export const serviceOf=id=>typeof id==='string'?id.match(/^(muse|pickle|duet)(?:[2-9]|[1-9]\d)?$/)?.[1]:undefined;
+export const services=Object.freeze({muse:'뮤즈',pickle:'피클',duet:'클로드듀엣',mcp:'MCP'});
+export const serviceOf=id=>typeof id==='string'?id.match(/^(muse|pickle|duet|mcp)(?:[2-9]|[1-9]\d)?$/)?.[1]:undefined;
 export const accountId=(service,n)=>n===1?service:service+n;
 export function accountName(id){
   const service=serviceOf(id);
@@ -10,7 +10,7 @@ export function accountName(id){
 export function directory(ids){
   return Object.freeze(Object.fromEntries([...new Set(ids)].map(id=>[id,accountName(id)])));
 }
-export const roster=directory(Object.keys(services).flatMap(id=>[id,id+'2']));
+export const roster=directory(['muse','pickle','duet'].flatMap(id=>[id,id+'2']));
 export function resolveName(value,names=roster){
   const name=value.trim().replace(/^@/,'').toLowerCase().replace(/^(?:claude\s*duet|클로드\s*듀엣|듀엣)/u,'duet');
   for(const [key,label] of Object.entries(services)){

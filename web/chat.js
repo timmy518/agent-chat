@@ -2,6 +2,7 @@ import {template,studio} from './studio.js';
 import {T,en,localRoster,translateStatic,localLink} from './lang.js';
 import {draft,readReply,emailDraft} from './relay.js';
 import {services,serviceOf} from './accounts.js';
+import {mcpPanel} from './mcp-panel.js';
 const states={queued:T('전달 대기'),working:T('응답 대기'),offered:T('수신 확인 중'),review:T('승인 대기'),uncertain:T('결과 확인 필요'),done:T('완료'),expired:T('기한 만료'),cancelled:T('중지됨')};
 const finished=['done','expired','cancelled'];
 function el(tag,cls='',text=''){
@@ -28,7 +29,7 @@ class AgentChat extends HTMLElement {
     const $=q=>shadow.querySelector(q), field=$('#compose textarea'), pane=$('#scroll'), dialog=$('dialog');
     let jobs=new Map(),drafts=new Map(),events=[],online=[],seats=[],last=0,room='',focus='',ready=false,demo=false,ws,limit,enabled=[],wait=500,closing=false,retryTimer;
     const pending=new Map();
-    let team=[],bridges={},endpoints=[];
+    let team=[],bridges={},endpoints=[],mcpConfig,mcpEntries={},reminders={};
     const note=s=>{$('#notice').textContent=s};
     const send=(op,values={},done)=>{
       if(!ready||ws.readyState!==1)return note(T('연결 후 다시 시도하세요.'));
@@ -171,7 +172,27 @@ class AgentChat extends HTMLElement {
         el('p','info',T('탭 연결 후 계정 관리에서 자동 전송을 켜야 요청이 전송됩니다.')));
       box.replaceChildren(sheet);issue.focus();
     }
-    dialog.addEventListener('close',()=>{if(!dialog.open)$('#pairing')?.remove()});
+    dialog.addEventListener('close',()=>{
+      if(!dialog.open){$('#pairing')?.remove();$('#mcpPairing')?.dispose()}
+    });
+    function openMcp(agent){
+      $('#title').textContent=T('MCP 연결');
+      mcpPanel({agent,label:labels[agent],config:mcpConfig,current:()=>mcpEntries[agent],reminder:()=>reminders[agent],
+        box:$('#detail'),dialog,button,el,local,back:()=>$('#grant').click()});
+    }
+    function updateMcp(next,alerts){
+      const previous=mcpEntries,old=reminders;mcpEntries=next;reminders=alerts;
+      if(!dialog.open)return;
+      const sheet=$('#mcpPairing');
+      for(const id of new Set([...Object.keys(previous),...Object.keys(next)])){
+        if(JSON.stringify(previous[id])===JSON.stringify(next[id])&&old[id]===alerts[id])continue;
+        if(sheet?.dataset.agent===id)sheet.refresh();
+        if($('#teamSettings')){
+          $('#detail [data-id="'+id+'"]')?.replaceWith(memberRow(id,$('#detail [role=status]')));
+          $('#teamSettings').textContent=team.length?T('자율 협업 중')+' · '+team.length:T('자율 협업');
+        }
+      }
+    }
     function updateChrome(next){
       const previous=bridges;bridges=next;
       if(!dialog.open)return;
@@ -229,12 +250,14 @@ class AgentChat extends HTMLElement {
       }
     }
     $('#grant').onclick=()=>{
+      $('#mcpPairing')?.dispose();
       const box=$('#detail');box.replaceChildren();delete dialog.dataset.job;
       $('#title').textContent=T('계정과 참여 링크');
       const info=el('p','info');
       info.setAttribute('role','status');
       const buttons=el('div','additions');
       for(const [service,name] of Object.entries(services)){
+        if(!names.includes(service))continue;
         buttons.append(button('＋ '+T(name),()=>{
           send('addAccount',{service},({account})=>{
             if(!dialog.open||!buttons.isConnected)return;
@@ -250,6 +273,7 @@ class AgentChat extends HTMLElement {
         el('p','info',remotePortal?T('HTTPS 참여 링크를 가진 사람은 30분간 해당 자리에서 요청을 읽고 답할 수 있습니다. 해당 계정에만 전달하세요.'):T('참여 링크는 이 PC에서 30분간 유효합니다. 받은 사람은 그 자리로 요청을 읽고 답할 수 있습니다. 앱 로그인과는 별개입니다.')));
       const trials=el('div','additions');
       for(const [service,label] of Object.entries(services)){
+        if(!names.includes(service))continue;
         trials.append(button(T(label)+T(' 1·2 시험'),()=>probe([service,service+'2'])));
       }
       box.append(trials,el('p','info',T('두 자리에 다른 시험 번호를 보냅니다. 미접속 계정은 직접 전달할 수 있습니다.')));
@@ -284,6 +308,13 @@ class AgentChat extends HTMLElement {
         },issued?'danger':'');
         b.disabled=exists;
         row.append(el('strong','',labels[agent]),el('span','spacer'));
+        if(mcpConfig&&!issued&&!bridges[agent]&&(!exists||mcpEntries[agent])){
+          const entry=mcpEntries[agent];
+          const connect=button(T(entry?.joined?'MCP 접속':entry?'MCP 참가 대기':'MCP 연결'),()=>openMcp(agent),'mcpButton');
+          row.append(connect);
+          if(entry?.joined)row.append(button(T('시험'),()=>probe([agent])));
+          if(entry||serviceOf(agent)==='mcp')return row;
+        }
         if(!issued&&(!exists||bridges[agent]))bridgeControls(agent,row,info);
         if(!bridges[agent]&&serviceOf(agent)!=='pickle'){
           row.append(button(T('분리 창 열기'),async()=>{
@@ -504,7 +535,7 @@ class AgentChat extends HTMLElement {
         switch(m.type){
           case 'welcome':
             if(room&&room!==m.room){last=0;events=[];jobs.clear();pending.clear();focus='';dialog.close()}
-            directory(m.roster);remotePortal=m.remotePortal;
+            mcpConfig=m.mcpConfig;directory(m.roster);remotePortal=m.remotePortal;
             room=m.room;demo=m.mode==='demo';limit=m.limit;enabled=m.enabled;
             $('#teamMenu').hidden=demo;
             $('#grant').hidden=demo;
@@ -517,6 +548,7 @@ class AgentChat extends HTMLElement {
             online=m.connected;seats=m.seats;enabled=m.enabled;
             team=m.team??[];endpoints=m.endpoints??[];
             updateChrome(m.bridges??{});
+            updateMcp(m.mcp??{},m.reminders??{});
             if(!demo){
               const activeApps=Object.values(bridges).filter(b=>b.status==='ready').length;
               $('#mode').textContent=team.length?T('자율 협업 중')+' · '+team.length:activeApps?T('자동 전송 중')+' · '+activeApps:enabled.length?T('참여 모드'):T('직접 전달');
@@ -543,6 +575,7 @@ class AgentChat extends HTMLElement {
         }
       };
       ws.onclose=e=>{
+        if($('#mcpPairing')){$('#mcpPairing').dispose();dialog.close()}
         ready=false;online=[];drafts.clear();stream();$('#network').textContent=T('연결 끊김');
         if(e.code===1008){note(T('실행 창에서 새 관리 주소를 열어 주세요.'));return}
         if(!closing){retryTimer=setTimeout(connect,wait);wait=Math.min(wait*2,8000)}

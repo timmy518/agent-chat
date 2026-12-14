@@ -1,4 +1,4 @@
-# Agent Chat 0.7.0 · Local adapter protocol
+# Agent Chat 0.7.1 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -17,6 +17,10 @@ Enable only the adapters in use. The default list is empty. The IDs for seat 1 a
 Give each local adapter only the `url` and its own `keys[id]` from `data/lab/runtime.local.json`. Keep the owner key and the full file private. Keys change when the process restarts. Stop the example with `node cli.js stop --data ./data/lab`.
 
 The hub identifies the sender by the authenticated connection. Participants receive only their assigned work and explicit returns. Browser invitations and single-request links use a separate participant port. A participant link grants seat access without proving the identity of the external account.
+
+## MCP connectors
+
+Use [MCP setup and tool contracts](MCP-SPIKE.md) for `--mcp-local` and `--mcp`. Both enable generic seats `mcp`, `mcp2` and additional numbered seats up to 99. A generic seat is claimed through MCP. Existing service seats accept one delivery method at a time. The owner issues and revokes access on `/mcp-seats`. Keep that route, the local stdio relay and `/mcp-reminder` private.
 
 ## WebSocket
 

@@ -20,6 +20,8 @@ test('only exact Duet URLs and slot-bound one-use codes',()=>{
   for(const url of ['https://claude.ai/duets','https://claude.ai:81/duet','https://claude.ai/duet/../chat',
     'http://claude.ai/duet','https://a@claude.ai/duet','https://claude.ai.other/duet','about:blank',''])assert(!duetURL(url));
   const token=randomBytes(32).toString('base64url');
+  assert.deepEqual(parseCode('ACW1:47889:duet:'+token),{port:47889,agent:'duet',token,wakeOnly:true});
+  assert(!parseCode('ACW1:47889:muse:'+token));
   for(const [port,agent] of [[1,'duet'],[65535,'duet99'],[47831,'duet2']])
     assert.deepEqual(parseCode('AC1:'+port+':'+agent+':'+token),{port,agent,token});
   for(const p of ['0:duet','1:duet1','80:duet02','80:muse','1:duet100','65536:duet','80/foo:duet','01:duet'])

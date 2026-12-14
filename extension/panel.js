@@ -7,7 +7,7 @@ const [tab,documentId,name]=location.hash.slice(1).split('/');
 history.replaceState(null,'',location.pathname);
 const tabId=Number(tab);
 let state='loading',channel,ws,timer,agent,port,task;
-let closed=false,paired=false,armed=false;
+let closed=false,paired=false,armed=false,wakeOnly=false;
 const seen=new Set(),markers=new Set();
 
 function render(next=state){
@@ -27,7 +27,7 @@ function render(next=state){
   $('#connect').disabled=!pairing;
   stop.hidden=!closed&&!ws;
   stop.textContent=t(closed?'close':'disconnect');
-  $('#note').textContent=closed?'':t('note');
+  $('#note').textContent=closed?'':t(wakeOnly||pairing?.wakeOnly?'wakeNote':'note');
   $('#note').hidden=closed;
 }
 function end(reason='offline'){
@@ -45,10 +45,10 @@ function send(frame){
 }
 function request(msg){
   if(!paired){
-    if(msg?.type!=='paired'||msg.agent!==agent)return end('rejected');
+    if(msg?.type!=='paired'||msg.agent!==agent||wakeOnly!==(msg.wakeOnly===true))return end('rejected');
     paired=true;
     clearTimeout(timer);
-    return render('paired');
+    return render(wakeOnly?'wakePaired':'paired');
   }
   if(!validId(msg?.id))return end();
   const {type,id,marker,body}=msg;
@@ -56,7 +56,7 @@ function request(msg){
     if(task?.id===id){
       channel.postMessage({type,id});
       task=null;
-      render(armed?'ready':'paired');
+      render(wakeOnly?(armed?'wakeReady':'wakePaired'):(armed?'ready':'paired'));
     }
     return;
   }
@@ -67,7 +67,10 @@ function request(msg){
     task={type,id};
     armed=false;
     channel.postMessage({type,id});
-  }else if(type==='ask'&&armed&&validAsk(msg)&&!markers.has(marker)){
+  }else if(type==='wake'&&armed&&wakeOnly&&Object.keys(msg).length===2){
+    task={type,id};
+    channel.postMessage({type,id});
+  }else if(type==='ask'&&!wakeOnly&&armed&&validAsk(msg)&&!markers.has(marker)){
     markers.add(marker);
     task={type,id,marker};
     render('working');
@@ -84,7 +87,7 @@ function response(msg){
   }
   if(!task||task.id!==msg?.id)return;
   const {id,type,marker}=task;
-  if(type==='ask'&&msg.type==='prepared'&&!task.submitted){
+  if((type==='ask'||type==='wake')&&msg.type==='prepared'&&!task.submitted){
     if(ws.readyState!==WebSocket.OPEN)return end();
     task.submitted=true;
     return channel.postMessage({type:'submit',id});
@@ -92,7 +95,10 @@ function response(msg){
   if(type==='check'&&msg.type==='ready'){
     armed=true;
     send({type:'ready',id});
-    render('ready');
+    render(wakeOnly?'wakeReady':'ready');
+  }else if(type==='wake'&&wakeOnly&&task.submitted&&msg.type==='notified'){
+    send({type:'notified',id});
+    render('wakeReady');
   }else if(type==='ask'&&task.submitted&&msg.type==='reply'&&validLine(msg.line,marker)){
     send({type:'reply',id,line:msg.line});
     render('ready');
@@ -115,12 +121,13 @@ form.onsubmit=e=>{
   if(!pairing)return render('bad');
   code.value='';
   ({agent,port}=pairing);
+  wakeOnly=!!pairing.wakeOnly;
   try{
     ws=new WebSocket('ws://127.0.0.1:'+port+'/chrome');
     render('connecting');
     timer=setTimeout(()=>end('rejected'),12000);
     ws.onopen=()=>{
-      send({type:'hello',agent,token:pairing.token});
+      send({type:'hello',agent,token:pairing.token,...(wakeOnly?{wakeOnly:true}:{})});
       pairing.token='';
     };
     ws.onmessage=event=>{

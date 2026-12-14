@@ -22,9 +22,10 @@ export function parseMention(value,names=roster) {
 }
 export const active=['review','queued','offered','working','uncertain'];
 export class Room {
-  constructor(file=':memory:',{limit=8,mode='manual',enabled=[],now=Date.now}={}){
+  constructor(file=':memory:',{limit=8,mode='manual',enabled=[],now=Date.now,mcp=false}={}){
     check(Number.isInteger(limit)&&limit>=2&&limit<=100,'호출 예산은 2~100입니다.');
-    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(serviceOf));
+    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(id=>serviceOf(id)&&serviceOf(id)!=='mcp'));
+    this.mcp=mcp&&mode==='manual';
     this.mode=mode;
     this.limit=limit;
     this.now=now;
@@ -55,7 +56,7 @@ export class Room {
     this.sql("INSERT OR IGNORE INTO meta VALUES ('id',?)",randomUUID());
     this.id=this.one("SELECT v FROM meta WHERE k='id'").v;
     check(this.one("SELECT v FROM meta WHERE k='mode'").v===mode,'시험과 전달 기록은 각각 다른 폴더에 보관하세요.');
-    for(const id of [...Object.keys(roster),...enabled])this.sql('INSERT OR IGNORE INTO accounts VALUES (?)',id);
+    for(const id of [...Object.keys(roster),...enabled,...(this.mcp?['mcp','mcp2']:[])])this.sql('INSERT OR IGNORE INTO accounts VALUES (?)',id);
     this.refreshRoster();
     this.enabled=new Set(mode==='demo'?Object.keys(this.roster):enabled);
     this.change(()=>{
@@ -68,7 +69,7 @@ export class Room {
     });
   }
   refreshRoster(){
-    this.roster=directory(this.all('SELECT id FROM accounts ORDER BY rowid').map(row=>row.id));
+    this.roster=directory(this.all('SELECT id FROM accounts ORDER BY rowid').map(row=>row.id).filter(id=>this.mcp||serviceOf(id)!=='mcp'));
   }
   has(id){return typeof id==='string'&&Object.hasOwn(this.roster,id)}
   one(q,...p){return this.db.prepare(q).get(...p)}
@@ -178,7 +179,7 @@ export class Room {
       return {members:ids};
     }
     if(c.op==='addAccount'){
-      check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service));
+      check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service)&&(this.mcp||c.service!=='mcp'));
       let n=2;
       while(this.has(accountId(c.service,n)))n++;
       check(n<=99,'서비스별 계정은 99개까지입니다.');

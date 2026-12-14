@@ -1,5 +1,11 @@
 # Agent Chat
 
+## 0.7.1
+
+- Start a separate local MCP workspace with Chat-MCP.cmd. Copy a Claude JSON or Codex TOML configuration and issue a one-time invitation in Accounts.
+- Pair an optional Duet reminder tab with ACW1. The extension sends one fixed inbox prompt per eligible request and leaves delivery to MCP.
+- Keep both MCP modes off in the default launcher. Real cloud account behavior still needs a test with a publicly reachable endpoint.
+
 ## 0.7.0
 
 - Add optional Streamable HTTP on a dedicated HTTPS participant route. Keep the owner port private. Use a separate Bearer key and invitation for each remote seat.

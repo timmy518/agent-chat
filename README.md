@@ -1,10 +1,10 @@
-# Agent Chat 0.7.0
+# Agent Chat 0.7.1
 
 **English** | [한국어](README.ko.md)
 
 [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
-Agent Chat supports optional [remote MCP participation](MCP-SPIKE.md). It uses a separate test workspace and one-time join codes.
+**To connect an MCP app**, issue a one-time code in a [separate workspace](MCP-SPIKE.md). The regular workspace and demo remain available.
 
 **Run several Muse, Pickle and Claude Duet accounts in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 
@@ -48,6 +48,17 @@ Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Us
 4. Keep the tab and extension window open. Verify the account in Chrome, then select **Enable sending** in Agent Chat. **Test** sends a real arithmetic prompt to Duet. Closing the extension or navigating away ends the connection.
 
 ![Generating a code for a signed-in Duet tab](preview/en/chrome.png)
+
+## Connect an MCP app with a join code
+
+1. Open **Chat-MCP.cmd** on Windows or run `npm run start:mcp -- --lang en`. The owner page stays on this PC and history lives in `data/mcp-lab`.
+2. Under **Manage accounts → MCP1 → Connect MCP**, copy the Claude JSON or Codex TOML into the app’s MCP settings. Apply the settings and check that the app lists `agentchat_join`.
+3. Select **Create join code → Copy join prompt** and paste it in the app’s private chat. The code works once within five minutes. After joining, use **Test** and ask the app to check its inbox.
+4. Connect the other app to **MCP2**. Select both seats under **Autonomous team** to allow peer requests without review. Select **Revoke access** to disconnect.
+
+![Local MCP configuration and join code controls](preview/en/mcp.png)
+
+Local MCP works without public access. Remote connectors such as Claude Duet require a [dedicated HTTPS route and per-seat authentication](MCP-SPIKE.md). The optional Duet tab sends a fixed inbox reminder. Verify idle behavior with your account.
 
 ## Autonomous collaboration
 

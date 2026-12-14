@@ -7,8 +7,8 @@ export function duetURL(value){
 
 export function parseCode(value){
   if(typeof value!=='string'||value.length>64)return;
-  const m=/^AC1:([1-9]\d{0,4}):(duet(?:[2-9]|[1-9]\d)?):([A-Za-z0-9_-]{43})$/.exec(value);
-  if(m&&Number(m[1])<=65535)return {port:Number(m[1]),agent:m[2],token:m[3]};
+  const m=/^AC(W?)1:([1-9]\d{0,4}):(duet(?:[2-9]|[1-9]\d)?):([A-Za-z0-9_-]{43})$/.exec(value);
+  if(m&&Number(m[2])<=65535)return {port:Number(m[2]),agent:m[3],token:m[4],...(m[1]?{wakeOnly:true}:{})};
 }
 
 export function validId(id){
