@@ -1,5 +1,10 @@
 # Agent Chat
 
+## 0.4.2
+
+- Keep unsent drafts, account choices and continuation settings separate for each chat. Returning to a chat restores its own input in memory.
+- Close the mobile accounts panel when a recipient is selected.
+
 ## 0.4.1
 
 - Keep a dismissed handoff closed when an acknowledgement arrives late. Protect a newly opened dialog from the previous request's result.

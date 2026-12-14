@@ -88,6 +88,8 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
   const groups=['muse','pickle','duet'];
   const title=id=>state().labels[id]||T('이전 참여자');
   const badge=id=>el('span','chip '+(serviceOf(id)||''),title(id));
+  // Keep unfinished messages in the current tab only, never in browser storage.
+  const inputs=new Map();
   const excluded=new Set();
   const channel=v=>v.sender==='user'?'user':serviceOf(v.sender);
   const lower=s=>s.trim().toLowerCase();
@@ -97,6 +99,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
   function index(){
     const {events,room,focus}=state();
     if(room!==loaded){
+      if(loaded){inputs.clear();field.value='';selected=[];multi=false;signature=''}
       loaded=room;saved=pref(room+'.rows')||{};lastRead=pref(room+'.read')||{};
     }
     map.clear();items.clear();
@@ -121,7 +124,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     else{overlay();drawer=on;pref('drawer',drawer);wrap.classList.toggle('wide',drawer)}
   }
   wrap.classList.toggle('wide',drawer);
-  $('#sideToggle').onclick=()=>overlay('side');$('#scrim').onclick=()=>overlay();
+  $('#sideToggle').onclick=()=>overlay(wrap.classList.contains('navOpen')?'':'side');$('#scrim').onclick=()=>overlay();
   $('#closeWork').onclick=()=>work(false);
   $('#jump').onclick=$('#showWork').onclick=()=>{work();$('#cards').scrollIntoView({block:'nearest'})};
   $('#place').onclick=()=>wrap.clientWidth<=760?overlay('side'):$('#find').focus();
@@ -153,16 +156,39 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     check.onchange=()=>{if(check.checked)excluded.delete(id);else excluded.add(id);render()};
   }
   $('#search').oninput=()=>render();$('#statusFilter').onchange=()=>render();
-  const setFocus=id=>{
-    overlay();hideMenus();$('#continue').checked=!!id&&id!=='new';
+  function restoreInput(id){
+    const draft=inputs.get(id);
+    inputs.delete(id);
+    const last=id&&id!=='new'?state().events.findLast(v=>v.type==='post'&&v.sender==='user'&&entry(v.root)===id):null;
+    field.value=draft?.text||'';
+    $('#continue').checked=draft?.continuation??(!!id&&id!=='new');
+    choose(draft?.targets??last?.targets??(id==='new'?['muse']:[]),draft?.multi);
+  }
+  const setFocus=(id,submitted=false)=>{
+    const prev=state().focus;
+    if(id!==prev&&!submitted)inputs.set(prev,{
+      text:field.value,targets:[...selected],multi,continuation:$('#continue').checked
+    });
+    overlay();hideMenus();
     if(id==='new'||id===''){$('#search').value='';excluded.clear();for(const b of all('#filters input'))b.checked=true}
     if(items.has(id)){
       lastRead[id]=items.get(id).seq;pref(loaded+'.read',lastRead);
     }
-    go(id);if(id==='new')field.focus();
+    go(id);
+    if(prev!==id)restoreInput(id);
+    if(id==='new')field.focus();
   };
   $('#filter').onclick=$('#all').onclick=()=>setFocus('');
-  $('#new').onclick=$('#newFoot').onclick=()=>{setFocus('new');choose(['muse'])};
+  $('#new').onclick=$('#newFoot').onclick=()=>setFocus('new');
+  function submitted(at,text,destination){
+    if(state().focus!==at){
+      if(inputs.get(at)?.text===text)inputs.delete(at);
+      return;
+    }
+    if(field.value!==text)return;
+    field.value='';updateField();
+    setFocus(destination,true);
+  }
   $('#read').onclick=()=>{for(const row of items.values())lastRead[row.id]=row.seq;pref(loaded+'.read',lastRead);list()};
   $('#find').oninput=$('#showHidden').onchange=()=>list();
   $('#find').onkeydown=e=>{if(e.key==='Enter')$('#conversations .conv')?.click()};
@@ -304,7 +330,8 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     if(wrap.clientWidth>1100||wrap.clientWidth>760&&wrap.classList.contains('navOpen'))overlay();
   });
   resize.observe(wrap);
-  return {index,list,visible,match,choose,setFocus,entry,refresh,updateField,
+  return {index,list,visible,match,choose,setFocus,entry,refresh,updateField,submitted,
+    selectAccount(id){overlay();choose([id]);field.focus()},
     get targets(){return [...selected]},
     get continuation(){return $('#continue').checked&&items.has(state().focus)?state().focus:undefined},
     dispose(){resize.disconnect();document.removeEventListener('keydown',shortcut)}

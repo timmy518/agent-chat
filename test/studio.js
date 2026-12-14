@@ -95,8 +95,33 @@ async function testLanguage(lang){
     await click('#sideToggle');await $('#side').waitFor();
     await click('#scrim',{position:{x:short.width-8,y:80}});
     await click('#jump');await $('#work').waitFor();await click('#closeWork');
+    await click('#jump');await $('#people .person').nth(5).click();
+    await $('#work').waitFor({state:'hidden'});
+    assert.equal(await $('#targets select').inputValue(),'duet2');
+    await $('#targets select').selectOption('duet');
     await page.setViewportSize(desktop);
+    // A draft and its recipients belong to the selected conversation only.
+    const privateDraft=L('이 대화의 초안','Draft for this chat');
+    await field.fill(privateDraft);
+    const lunch=$('#conversations .conv').filter({hasText:L('식사 인원','Lunch headcount')});
+    await lunch.click();
+    assert.equal(await field.inputValue(),'','draft crossed conversations');
+    assert.equal(await $('#targets select').inputValue(),'pickle2');
+    await field.fill(privateDraft+' 2');
+    const compare=$('#conversations .conv').filter({hasText:L('두 발표장','Compare the quotes')});
+    await compare.click();assert.equal(await field.inputValue(),privateDraft);
+    assert.equal(await $('#targets select').inputValue(),'duet');
+    await lunch.click();assert.equal(await field.inputValue(),privateDraft+' 2');
+    await compare.click();assert.equal(await field.inputValue(),privateDraft);
+    await click('#new');assert.equal(await field.inputValue(),'');
+    assert.equal(await $('#targets select').inputValue(),'muse');
+    await field.fill('temporary draft');await click('#all');
+    assert.equal(await field.inputValue(),'');
+    await click('#new');assert.equal(await field.inputValue(),'temporary draft');
+    await field.fill('');await compare.click();
     await click('#filter');
+    assert.doesNotMatch(JSON.stringify(room.history()),/temporary draft|Draft for this chat|이 대화의 초안/);
+    assert(!await page.evaluate(text=>JSON.stringify(localStorage).includes(text),privateDraft));
     const next=post(['muse'],L('초대장에 필요한 항목을 확인해 줘.','Review the invitation details.'));
     answer(next.jobs[0],L('시간과 장소는 적혀 있습니다. 이동 경로 검토를 요청합니다.','The time and venue are listed. I suggest a route review.'),{
       to:['muse2'],prompt:L('초대장에 넣을 지하철 출구와 엘리베이터 위치를 확인해 줘.','Check the station exit and elevator location for the invitation.')
@@ -160,7 +185,7 @@ async function testLanguage(lang){
     for(const width of [320,360,375,430,600,760,768,1024,1101,1260,1440]){
       await page.setViewportSize({width,height:820});await checkScreen();
     }
-    console.log('PASS '+lang+' screenshots, language, multi-select, continuation, pin, hide, keyboard, mobile drawers, participant, viewport checks');
+    console.log('PASS '+lang+' screenshots, language, multi-select, continuation, pin, hide, isolated drafts, keyboard, mobile drawers, participant, viewport checks');
   }finally{await context.close();await app.close()}
 }
 try{

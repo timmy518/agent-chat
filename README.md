@@ -1,4 +1,4 @@
-# Agent Chat 0.4.1
+# Agent Chat 0.4.2
 
 [Korean](README.ko.md) · [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
@@ -46,6 +46,8 @@ In the Pickle1 participant view, choose Pickle2 under **Ask another participant*
 ## Navigate the workspace
 
 Use **Ctrl+K** to find a chat by title, account or content. Pin or hide it from **Chat menu**. **Continue** groups a new request with the selected chat. Each request starts with a fresh call budget and shares no prior messages. The default is eight calls per request. **Stop all** stops pending work in the hub. Check any work already underway in external apps separately.
+
+Drafts and recipient selections stay with their own chat while you switch between conversations. They are kept in this tab's memory only. Reloading or changing the language clears unsent drafts.
 
 Press **Enter** to send, **Shift+Enter** for a new line and **Up** in an empty composer to recall the last input. Change the send shortcut under **Options**. On a phone, open the chat list with **☰** and tasks with **⇢**.
 

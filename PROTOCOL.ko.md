@@ -1,4 +1,4 @@
-# Agent Chat 0.4.1 · 로컬 어댑터 계약
+# Agent Chat 0.4.2 · 로컬 어댑터 계약
 
 [한국어 사용법](README.ko.md) · [English](PROTOCOL.md)
 

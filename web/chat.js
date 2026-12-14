@@ -45,9 +45,8 @@ class AgentChat extends HTMLElement {
     const post=(text,example=false)=>{
       const at=focus,conversation=example?undefined:ui.continuation;
       send('post',{text,conversation,recipients:example?[]:ui.targets},({root})=>{
-        if(!example&&field.value===text){field.value='';ui.updateField()}
-        if(focus!==at)return;
-        if(at&&!example)ui.setFocus(conversation||root);else ui.setFocus('');
+        if(example){if(focus===at)ui.setFocus('')}
+        else ui.submitted(at,text,at?conversation||root:'');
       });
     };
     $('#compose').onsubmit=e=>{
@@ -73,7 +72,7 @@ class AgentChat extends HTMLElement {
       for(const id of names){
         const current=live().filter(j=>j.target===id);
         const active=current.find(j=>['working','offered','uncertain'].includes(j.state))||current[0];
-        const row=button('',()=>{ui.choose([id]);field.focus()},'person');row.dataset.service=serviceOf(id);
+        const row=button('',()=>ui.selectAccount(id),'person');row.dataset.service=serviceOf(id);
         const item=el('span');
         item.append(el('strong','',labels[id]),el('small','',active?describe(active):online.includes(id)?(demo?T('모의 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('직접 전달')));
         row.append(avatar(id),item,el('i',online.includes(id)?'online':''));
