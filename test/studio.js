@@ -102,7 +102,19 @@ async function testLanguage(lang){
       to:['muse2'],prompt:L('초대장에 넣을 지하철 출구와 엘리베이터 위치를 확인해 줘.','Check the station exit and elevator location for the invitation.')
     });
     await click('#queue button');await $('#detail .primary').waitFor();await capture('review');
-    await click('#detail .primary');await $('#detail .primary').waitFor();await page.keyboard.press('Escape');
+    // Dismiss immediately, before the server can acknowledge the handoff.
+    // A later command response must not reopen this dialog or cover the new chat.
+    await $('#detail .primary').evaluate(button=>{
+      button.click();
+      button.closest('dialog').close();
+    });
+    await $('#queue button').filter({hasText:L('전달 대기','Queued')}).waitFor();
+    await click('#toolsBtn');
+    await click('#showAccounts');
+    assert.equal(await $('dialog').isVisible(),false);
+    await click('#queue button');
+    await $('#detail .primary').filter({hasText:L('직접 전달 시작','Start manual delivery')}).waitFor();
+    await page.keyboard.press('Escape');await $('dialog').waitFor({state:'hidden'});
     await click('#new');await click('#tabs [data-service=pickle]');await click('#tabs [data-service=multi]');
     await $('#targets input[value=pickle2]').check();await $('#targets input[value=muse2]').check();
     await field.fill(L('발표장 안내와 비용 내역을 각자 검토해 줘.','Review the venue directions and the cost breakdown independently.'));

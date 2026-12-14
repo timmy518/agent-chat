@@ -1,4 +1,4 @@
-# Agent Chat 0.4.0 · Local adapter protocol
+# Agent Chat 0.4.1 · Local adapter protocol
 
 [English README](README.md) · [Korean](PROTOCOL.ko.md)
 

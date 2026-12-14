@@ -1,4 +1,4 @@
-# Agent Chat 0.4.0
+# Agent Chat 0.4.1
 
 [English](README.md) · [어댑터 연결 규약](PROTOCOL.ko.md) · [변경 기록](CHANGELOG.md)
 

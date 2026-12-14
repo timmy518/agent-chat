@@ -1,4 +1,4 @@
-# Agent Chat 0.4.0
+# Agent Chat 0.4.1
 
 [Korean](README.ko.md) · [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 

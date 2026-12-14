@@ -1,5 +1,10 @@
 # Agent Chat
 
+## 0.4.1
+
+- Keep a dismissed handoff closed when an acknowledgement arrives late. Protect a newly opened dialog from the previous request's result.
+- Exercise immediate dismissal after approval in both English and Korean.
+
 ## 0.4.0
 
 - Adopt the ACC Studio layout, including conversation search, pinned and hidden chats, the account selector, the composer and mobile panels.

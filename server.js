@@ -107,7 +107,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       guard(req,res,url);
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.4.0',mode,connected:workers.size});
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.4.1',mode,connected:workers.size});
         return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);

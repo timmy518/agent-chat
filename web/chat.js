@@ -32,7 +32,10 @@ class AgentChat extends HTMLElement {
     const send=(op,values={},done)=>{
       if(!ready||ws.readyState!==1)return note(T('연결 후 다시 시도하세요.'));
       const id=crypto.randomUUID(),payload={op,id,...values};
-      pending.set(id,{payload,done});
+      // A network response may arrive after Escape or after a different sheet
+      // has replaced this one. Apply data events, but ignore stale UI actions.
+      const view=dialog.open?$('#detail').firstElementChild:null;
+      pending.set(id,{payload,done,view});
       ws.send(JSON.stringify(payload));note('');
     };
     const ui=studio(shadow,{el,button,render,send,note,
@@ -52,7 +55,7 @@ class AgentChat extends HTMLElement {
       if(['멈춰','/stop'].includes(field.value.trim())){field.value='';ui.updateField();stop()}
       else if(field.value.trim())post(field.value);
     };
-    const stop=()=>send('stop',{},v=>{dialog.close();note(v.cancelled+T('건을 중지했습니다. 외부 작업은 앱에서 따로 확인하세요.'))});
+    const stop=()=>send('stop',{},v=>{note(v.cancelled+T('건을 중지했습니다. 외부 작업은 앱에서 따로 확인하세요.'))});
     $('#stop').onclick=stop;
     const live=()=>[...jobs.values()].filter(j=>!finished.includes(j.state));
     const describe=j=>((!names.includes(j.target)||(j.sender!=='user'&&!names.includes(j.sender)))?T('보류'):j.state==='working'?(drafts.has(j.id)?T('작성 중'):j.channel==='ticket'?T('회신 링크 발급'):j.channel==='manual'?T('직접 전달 중'):T('응답 대기')):states[j.state]);
@@ -179,6 +182,7 @@ class AgentChat extends HTMLElement {
               const res=await fetch(hub.origin+'/issue',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({job:id})});
               if(!res.ok)throw Error(T('발급할 수 없습니다.'));
               const url=localLink((await res.json()).url);
+              if(!dialog.open||!info.isConnected)return;
               detail(id);
               const link=el('a','',T('회신 화면 열기 ↗'));link.href=url;link.target='_blank';link.rel='noreferrer noopener';
               box.prepend(link);
@@ -370,8 +374,17 @@ class AgentChat extends HTMLElement {
             for(const {payload} of pending.values())ws.send(JSON.stringify(payload));break;
           case 'event':apply(m.event);render();break;
           case 'draft':drafts.set(m.job,m.text);stream();if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<140)pane.scrollTop=pane.scrollHeight;break;
-          case 'ok':pending.get(m.id)?.done?.(m.value);pending.delete(m.id);break;
-          case 'error':pending.delete(m.id);note(T(m.error));if(dialog.open)$('#detail').append(el('p','warning',T(m.error)));break;
+          case 'ok':
+          case 'error':{
+            const request=pending.get(m.id);
+            pending.delete(m.id);
+            const current=request?.view?.isConnected&&dialog.open;
+            if(m.type==='error'){
+              note(T(m.error));
+              if(current)$('#detail').append(el('p','warning',T(m.error)));
+            }else if(!request?.view||current)request?.done?.(m.value);
+            break;
+          }
         }
       };
       ws.onclose=e=>{
