@@ -96,6 +96,7 @@ class AgentChat extends HTMLElement {
       for(const [service,name] of Object.entries(services)){
         buttons.append(button('＋ '+name,()=>{
           send('addAccount',{service},({account})=>{
+            if(!dialog.open||!buttons.isConnected)return;
             $('#grant').click();
             $('#detail [role=status]').textContent=labels[account]+' 자리를 추가했습니다. 앱 로그인은 별도입니다.';
             $('#detail [data-id="'+account+'"]')?.scrollIntoView({block:'nearest'});
@@ -119,7 +120,7 @@ class AgentChat extends HTMLElement {
           b.disabled=true;
           try{
             const data=await local('/seat',{agent,revoke:issued});
-            if(issued){seats=seats.filter(id=>id!==agent);enabled=enabled.filter(id=>id!==agent);$('#grant').click();return}
+            if(issued){seats=seats.filter(id=>id!==agent);enabled=enabled.filter(id=>id!==agent);if(dialog.open&&row.isConnected)$('#grant').click();return}
             const a=el('a','',labels[agent]+' 화면 열기 ↗');a.href=data.url;a.target='_blank';a.rel='noreferrer noopener';
             row.replaceChildren(a,button('링크 복사',async()=>{
               try{await navigator.clipboard.writeText(data.url);info.textContent='참여자 전용 주소를 복사했습니다.'}

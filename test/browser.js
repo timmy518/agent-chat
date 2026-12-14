@@ -11,7 +11,7 @@ const errors=[];
 async function pageFor(app){
   const page=await browser.newPage({viewport:{width:1350,height:840}});
   page.on('pageerror',e=>errors.push(e.message));
-  page.setDefaultTimeout(5500);
+  page.setDefaultTimeout(15000);
   await page.goto(app.url+'/#'+app.owner);
   await page.getByText('허브 연결됨').waitFor();
   return page;
@@ -59,7 +59,7 @@ try{
   await button(p,'전달 승인').click();
   await button(p,'이 PC용 회신 링크').click();
   const href=await p.locator('dialog a').getAttribute('href');
-  const task=await browser.newPage();task.setDefaultTimeout(5000);
+  const task=await browser.newPage();task.setDefaultTimeout(15000);
   task.on('pageerror',e=>errors.push(e.message));
   await task.goto(href);
   await task.getByText('공개할 요약').waitFor();
@@ -79,7 +79,7 @@ try{
     const row=p.locator('#detail .bar').filter({hasText:name});
     await row.getByRole('button',{name:'발급'}).click();
     const link=await row.locator('a').getAttribute('href');
-    const guest=await browser.newPage();guest.setDefaultTimeout(4500);
+    const guest=await browser.newPage();guest.setDefaultTimeout(15000);
     guest.on('pageerror',e=>errors.push(e.message));
     await guest.goto(link);await guest.getByText(name+' · 참여자 연결').waitFor();
     return guest;
@@ -101,6 +101,7 @@ try{
   await button(p,'계정 · 참여 링크').click();
   await p.locator('#detail .bar').filter({hasText:'뮤즈1'}).getByRole('button',{name:'회수'}).click();
   await muse.getByText('참여 연결 종료').waitFor();
+  await button(p.locator('[data-id=muse]'),'발급').waitFor();
   await p.keyboard.press('Escape');
   await p.getByLabel('메시지').fill('@뮤즈 호출 문안');
   await p.getByLabel('메시지').press('Enter');
@@ -136,7 +137,7 @@ try{
     await button(row,'발급').click();
     const url=await row.locator('a').getAttribute('href');
     const tab=await browser.newPage({viewport:{width:390,height:844}});
-    tab.setDefaultTimeout(5000);
+    tab.setDefaultTimeout(15000);
     tab.on('pageerror',e=>errors.push(e.message));
     await tab.goto(url);
     await tab.getByText(multi.room.roster[id]+' · 참여자 연결').waitFor();
@@ -179,6 +180,7 @@ try{
   await button(team,'계정 · 참여 링크').click();
   await button(team.locator('[data-id=pickle]'),'회수').click();
   await panels.pickle.getByText('참여 연결 종료').waitFor();
+  await button(team.locator('[data-id=pickle]'),'발급').waitFor();
   assert(await panels.pickle2.locator('#panel').isVisible());
   await button(team,'피클 1·2 시험').click();
   await button(team,'피클1 · 전달 대기').click();

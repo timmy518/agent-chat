@@ -1,4 +1,4 @@
-# Agent Chat 0.3.0
+# Agent Chat 0.3.1
 
 [English](README.md) · [연결 규약](PROTOCOL.md) · [변경 기록](CHANGELOG.md)
 

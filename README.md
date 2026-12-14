@@ -1,4 +1,4 @@
-# Agent Chat 0.3.0
+# Agent Chat 0.3.1
 
 [한국어](README.ko.md) · [Protocol](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
