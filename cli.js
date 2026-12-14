@@ -1,0 +1,42 @@
+import {resolve,join} from 'node:path';
+import {mkdirSync,readFileSync,writeFileSync,unlinkSync,existsSync} from 'node:fs';
+import {parseArgs} from 'node:util';
+import {spawn} from 'node:child_process';
+import {launch} from './server.js';
+import {demoClients} from './demo.js';
+
+const {values:opt,positionals:[cmd='start']}=parseArgs({allowPositionals:true,options:{
+  port:{type:'string'},data:{type:'string'},agents:{type:'string'},limit:{type:'string'},open:{type:'boolean'}
+}});
+const data=resolve(opt.data||'data'),lock=join(data,'runtime.local.json');
+const read=()=>JSON.parse(readFileSync(lock,'utf8'));
+if(cmd==='stop'){
+  const {url,owner}=read();
+  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))throw Error('주소를 확인하세요.');
+  const response=await fetch(url+'/stop',{method:'POST',headers:{Authorization:'Bearer '+owner,'Content-Type':'application/json'},body:'{}',redirect:'error'});
+  if(!response.ok)throw Error('종료 요청을 확인하세요.');
+  console.log('종료를 요청했습니다.');
+}else{
+  if(!['start','demo'].includes(cmd))throw Error('start | demo | stop');
+  const demo=cmd==='demo',mode=demo?'demo':'manual';
+  mkdirSync(data,{recursive:true});
+  if(existsSync(lock)){
+    const prev=read();
+    try{process.kill(prev.pid,0);throw Error('이미 실행 중입니다. 다른 저장 폴더를 지정하거나 기존 방을 종료하세요.')}
+    catch(e){if(e.code!=='ESRCH')throw e}
+    unlinkSync(lock);
+  }
+  const write=state=>writeFileSync(lock,JSON.stringify({pid:process.pid,...state}),{mode:0o600,flag:state.url?'w':'wx'});
+  write({});
+  function clean(){if(existsSync(lock)&&read().pid===process.pid)unlinkSync(lock)}
+  process.once('exit',clean);
+  const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,
+    enabled:opt.agents?.split(',').filter(Boolean),limit:Number(opt.limit??6),onStop:clean});
+  write({url:app.url,owner:app.owner,keys:app.keys});
+  if(demo)demoClients(app);
+  const local=app.url+'/#'+app.owner;
+  console.log(demo?'모의 연습 · 실제 앱에 보내지 않습니다.':'직접 전달 · 실제 앱에 자동 발송하지 않습니다.');
+  console.log('이 PC에서만 쓰는 관리 화면 (주소 공유 금지)\n'+local+'\nCtrl+C로 종료');
+  for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close());
+  if(opt.open&&process.platform==='win32')spawn('rundll32.exe',['url.dll,FileProtocolHandler',local],{windowsHide:true});
+}

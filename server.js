@@ -1,0 +1,223 @@
+import http from 'node:http';
+import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import {WebSocketServer} from 'ws';
+import {Room,roster,check} from './core.js';
+
+const key=()=>randomBytes(32).toString('base64url');
+const ids=Object.keys(roster);
+const bind=(server,port)=>new Promise((resolve,reject)=>{
+  server.once('error',reject);
+  server.listen(port,'127.0.0.1',()=>resolve('http://127.0.0.1:'+server.address().port));
+});
+function reply(res,body,status=200,type='application/json'){
+  res.writeHead(status,{'Content-Type':type+'; charset=utf-8'});
+  res.end(type==='application/json'?JSON.stringify(body):body);
+}
+function guard(req,res,origin){
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self' ws://"+new URL(origin).host+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  check(req.headers.host===new URL(origin).host && (!req.headers.origin||req.headers.origin===origin));
+}
+async function body(req){
+  check(req.method==='POST'&&req.headers['content-type']?.split(';')[0]==='application/json');
+  const parts=[];let n=0;
+  for await(const chunk of req){n+=chunk.length;check(n<=32768);parts.push(chunk)}
+  return JSON.parse(Buffer.concat(parts).toString());
+}
+function serve(res,path,allowed){
+  if(!allowed.includes(path))return reply(res,{},404);
+  const type=path.endsWith('js')?'text/javascript':path.endsWith('css')?'text/css':'text/html';
+  reply(res,readFileSync(new URL('./web'+path,import.meta.url)),200,type);
+}
+function bearer(req){check(req.headers.authorization?.startsWith('Bearer '));return req.headers.authorization.slice(7)}
+function send(s,p){
+  if(s.readyState!==1)return;
+  if(s.bufferedAmount>4*1024*1024){s.terminate();return}
+  s.send(JSON.stringify(p));
+}
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=6,onStop}={}){
+  const room=new Room(file,{mode,enabled,limit});
+  const owner=key(), keys=Object.fromEntries([...room.enabled].map(id=>[id,key()]));
+  const workers=new Map(),screens=new Set(),drafts=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:32768});
+  const broadcast=msg=>{for(const s of screens)send(s,msg)};
+  const seats=new Map();
+  const presence=()=>broadcast({type:'presence',connected:[...workers.keys()],seats:[...seats.keys()],enabled:[...room.enabled]});
+  function revoke(id){
+    if(!seats.delete(id))return;
+    room.enabled.delete(id);
+    const old=workers.get(id);
+    if(old){workers.delete(id);old.close(1008)}
+    const current=room.one("SELECT * FROM jobs WHERE target=? AND channel IN ('worker','seat') AND state IN ('offered','working')",id);
+    if(current)room.change(()=>room.set(current,current.state==='working'?'uncertain':'queued','참여 링크가 종료되었습니다.'));
+    presence();
+  }
+  const dispatch=()=>{
+    for(const [id,s] of workers){
+      if(s.readyState!==1)continue;
+      const offer=room.offer(id,seats.has(id)?'seat':'worker');
+      if(offer)send(s,{type:'offer',...offer});
+    }
+  };
+  let running=true,scheduled=false;
+  room.notify=events=>{
+    for(const event of events){
+      broadcast({type:'event',event});
+      if(event.type==='return'&&workers.has(event.recipient)&&event.assigned>=(seats.get(event.recipient)?.since||0))
+        send(workers.get(event.recipient),event);
+      const j=event.job;
+      if(j&&['cancelled','uncertain','done','expired'].includes(j.state)){
+        drafts.delete(j.id);
+        if(j.state!=='done'&&workers.has(j.target))send(workers.get(j.target),{type:'cancel',job:j.id});
+      }
+    }
+    if(!scheduled){
+      scheduled=true;
+      queueMicrotask(()=>{scheduled=false;if(running)dispatch()});
+    }
+  };
+  const portal=http.createServer(async(req,res)=>{
+    try{
+      guard(req,res,portalURL);
+      if(req.method==='GET')return serve(res,req.url==='/'?'/task.html':req.url,['/task.html','/task.js','/seat.html','/seat.js','/chat.css']);
+      const data=await body(req), j=room.ticket(bearer(req));
+      if(req.url==='/task')return reply(res,{...room.delivery(j),roster,deadline:j.deadline});
+      check(req.url==='/reply'&&['progress','finish'].includes(data.op));
+      room.command(j.target,{...data,job:j.id},'ticket');
+      reply(res,{ok:true});
+    }catch{reply(res,{error:'회신할 수 없습니다. 링크 만료·취소·입력 내용을 확인하세요.'},400)}
+  });
+  const server=http.createServer(async(req,res)=>{
+    try{
+      guard(req,res,url);
+      if(req.method==='GET'){
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.2.1',mode,connected:workers.size});
+        return serve(res,req.url==='/'?'/index.html':req.url,['/index.html','/chat.js','/relay.js','/chat.css']);
+      }
+      const token=bearer(req),data=await body(req);
+      if(token===owner){
+        if(req.url==='/stop'){reply(res,{ok:true});setImmediate(()=>close());return}
+        if(req.url==='/seat'){
+          const id=data.agent;
+          check(mode==='manual'&&ids.includes(id)&&!keys[id]);
+          if(data.revoke===true){revoke(id);return reply(res,{ok:true})}
+          check(!seats.has(id)&&!room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id));
+          const token=key(),expires=Date.now()+1800000;
+          seats.set(id,{token,expires,since:Date.now(),after:room.one('SELECT coalesce(max(seq),0) n FROM log').n});
+          room.enabled.add(id);presence();
+          return reply(res,{url:portalURL+'/seat.html#'+token,expires});
+        }
+        check(req.url==='/issue'&&typeof data.job==='string');
+        return reply(res,{url:portalURL+'/#'+room.issue(data.job)});
+      }
+      const agent=ids.find(id=>keys[id]===token);
+      check(agent);
+      if(req.url==='/v1/returns')return reply(res,room.returns(agent,data.after));
+      if(req.url==='/v1/inbox'){
+        check(!workers.has(agent));
+        const j=room.one("SELECT * FROM jobs WHERE target=? AND channel='http' AND state IN ('offered','working')",agent);
+        return reply(res,j?{...room.delivery(j),state:j.state}:room.offer(agent,'http')||null);
+      }
+      check(req.url==='/v1/action');
+      reply(res,room.command(agent,data,'http'));
+    }catch{reply(res,{error:'요청 또는 인증 정보를 확인하세요.'},400)}
+  });
+  let url,portalURL;
+  try{
+    url=await bind(server,port);
+    portalURL=await bind(portal,portalPort);
+  }catch(e){server.close();portal.close();room.close();throw e}
+  for(const listener of [server,portal])listener.on('upgrade',(req,socket,head)=>{
+    const guest=listener===portal;
+    const origin=guest?portalURL:url;
+    if(req.url!=='/ws'||req.headers.host!==new URL(origin).host||(req.headers.origin&&req.headers.origin!==origin)){
+      socket.destroy();return;
+    }
+    wss.handleUpgrade(req,socket,head,s=>{
+      let actor='',start=Date.now(),count=0;
+      s.alive=true;
+      s.on('pong',()=>{s.alive=true});
+      const authTimer=setTimeout(()=>s.terminate(),4000);
+      s.on('error',()=>s.terminate());
+      s.on('close',()=>{
+        clearTimeout(authTimer);screens.delete(s);
+        if(workers.get(actor)===s){workers.delete(actor);presence()}
+      });
+      s.on('message',raw=>{
+        let m;
+        try{
+          if(Date.now()-start>1000){start=Date.now();count=0}
+          if(++count>100){s.close(1008);return}
+          m=JSON.parse(raw);
+          if(!actor){
+            check(m.type==='hello'&&typeof m.key==='string');
+            actor=guest?ids.find(id=>seats.get(id)?.token===m.key&&seats.get(id).expires>Date.now()):
+                m.key===owner?'user':ids.find(id=>keys[id]===m.key);
+            check(actor);
+            clearTimeout(authTimer);
+            if(actor==='user'){
+              screens.add(s);
+              send(s,{type:'welcome',mode,roster,limit,room:room.id,enabled:[...room.enabled]});
+              let after=m.room===room.id&&Number.isSafeInteger(m.after)&&m.after>=0?m.after:0;
+              for(;;){
+                const events=room.history(after,100);
+                if(!events.length)break;
+                send(s,{type:'history',events});after=events.at(-1).seq;
+              }
+              for(const [job,text] of drafts)send(s,{type:'draft',job,text});
+              presence();send(s,{type:'ready'});
+            }else{
+              if(workers.has(actor)){s.close(1008);return}
+              workers.set(actor,s);send(s,{type:'welcome',actor,mode,roster,expires:seats.get(actor)?.expires});presence();
+              if(m.after!=null){
+                let cursor=guest?Math.max(seats.get(actor).after,Number.isSafeInteger(m.after)?m.after:0):m.after;
+                for(;;){
+                  const batch=room.returns(actor,cursor,seats.get(actor)?.since||0);
+                  for(const notice of batch)send(s,notice);
+                  if(batch.length<100)break;
+                  cursor=batch.at(-1).seq;
+                }
+              }
+              const j=room.one("SELECT * FROM jobs WHERE target=? AND channel IN ('worker','seat') AND state IN ('offered','working')",actor);
+              if(j)send(s,{type:j.state==='working'?'resume':'offer',...room.delivery(j)});
+              else if(guest)send(s,{type:'idle'});
+              dispatch();
+            }
+            return;
+          }
+          if(actor!=='user')check(workers.get(actor)===s && (!guest||seats.get(actor)?.expires>Date.now()));
+          if(m.op==='draft'){
+            const j=room.get(m.job);
+            check(j&&j.target===actor&&j.state==='working'&&j.channel===(guest?'seat':'worker')&&m.attempt===j.attempts&&
+              typeof m.text==='string'&&m.text.length<=4000&&j.deadline>Date.now());
+            drafts.set(j.id,m.text);broadcast({type:'draft',job:j.id,text:m.text});return;
+          }
+          const value=room.command(actor,m,guest?'seat':'worker');
+          send(s,{type:'ok',id:m.id,value});
+        }catch(e){
+          if(!actor){s.close(1008);return}
+          send(s,{type:'error',id:m?.id,error:e.message});
+        }
+      });
+    });
+  });
+  const timer=setInterval(()=>{
+    room.tick();
+    for(const [id,x] of seats)if(x.expires<=Date.now())revoke(id);
+  },250);
+  const ping=setInterval(()=>{for(const s of wss.clients){
+    if(!s.alive)s.terminate();else{s.alive=false;s.ping()}
+  }},15000);
+  async function close(){
+    if(!running)return;
+    running=false;
+    clearInterval(timer);clearInterval(ping);
+    for(const s of wss.clients)s.terminate();
+    wss.close();
+    await Promise.all([server,portal].map(v=>new Promise(resolve=>{v.close(resolve);v.closeAllConnections()})));
+    room.close();onStop?.();
+  }
+  return {url,portalURL,owner,keys,room,close};
+}

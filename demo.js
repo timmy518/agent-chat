@@ -1,0 +1,52 @@
+import WebSocket from 'ws';
+import {randomUUID} from 'node:crypto';
+import {roster} from './core.js';
+
+export const stages={
+  muse:'비교표의 기준은 비용, 이동 시간, 접근성입니다.',
+  pickle:'비용 항목에 대관료와 장비 대여료를 나눠 넣었습니다.',
+  click:'이동 시간은 같은 출발지에서 대중교통으로 비교하겠습니다.',
+  keyring:'접근성 항목에 엘리베이터와 휠체어 동선을 추가했습니다.',
+  duet:'검토를 마쳤습니다. 금액 단위와 출발지를 표 상단에 명시하세요.'
+};
+// Only synthetic clients use this protocol marker. A normal chat message never invokes a chain.
+export function demoClients({url,keys},delay=950){
+  const ids=Object.keys(roster);
+  return ids.map(actor=>{
+    const s=new WebSocket(url.replace('http','ws')+'/ws');
+    const work=new Map();
+    const send=m=>{if(s.readyState===1)s.send(JSON.stringify(m))};
+    s.on('open',()=>send({type:'hello',key:keys[actor]}));
+    s.on('error',()=>{});
+    function discard(job){for(const timer of work.get(job)||[])clearTimeout(timer);work.delete(job)}
+    s.on('close',()=>{for(const job of work.keys())discard(job)});
+    s.on('message',buf=>{
+      const m=JSON.parse(buf);
+      if(m.type==='cancel')return discard(m.job);
+      if(m.type!=='offer'||work.has(m.job))return;
+      const {job,attempt}=m, ack=randomUUID();
+      work.set(job,[]);
+      const accepted=raw=>{
+        const a=JSON.parse(raw);
+        if(a.id!==ack)return;
+        s.off('message',accepted);
+        if(a.type!=='ok'||!work.has(job))return;
+        const match=m.prompt.match(/^\[연습 ([→←]) ([1-6])\]/);
+        const step=Number(match?.[2]),dir=match?.[1],next=ids[(ids.indexOf(actor)+(dir==='→'?1:-1)+ids.length)%ids.length];
+        const text=!match?'모의 수신을 확인했습니다. 요청 내용은 “'+m.prompt.slice(0,180)+'”입니다.':
+          step===6?'다섯 명의 비교 기준을 한 작업으로 정리했습니다. 비용 내역, 이동 시간, 접근성, 단위와 출발지를 확인하면 됩니다.':stages[actor];
+        const timers=work.get(job);
+        const later=(t,fn)=>timers.push(setTimeout(fn,t));
+        for(let i=1;i<=4;i++)later(i*delay/5,()=>send({op:'draft',job,attempt,text:text.slice(0,Math.ceil(text.length*i/4))}));
+        later(delay,()=>{
+          const prompt=match&&step<6?'[연습 '+dir+' '+(step+1)+'] '+m.prompt.substring(match[0].length).trim()+'\n'+roster[actor]+' · '+text:'';
+          send({op:'finish',job,attempt,id:randomUUID(),text,share:m.from==='user'?'':text,to:prompt?[next]:[],prompt});
+          discard(job);
+        });
+      };
+      s.on('message',accepted);
+      send({op:'ack',job,attempt,id:ack});
+    });
+    return s;
+  });
+}

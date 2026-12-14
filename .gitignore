@@ -1,0 +1,32 @@
+# Local history, profiles, credentials, app installers and pilot notes
+node_modules/
+data/
+profiles/
+*.sqlite*
+*.db*
+*.local.*
+.env*
+*.zip
+*.log
+*.eml
+*.msix*
+*.exe
+*.msi
+*.pem
+*.key
+*.pfx
+*.har
+*.trace
+*.csv
+LIVE.html
+REVIEW.html
+PILOT*.md
+DESIGN.ko.md
+pilot-run.js
+# Publish only the documented synthetic screenshots
+preview/*
+!preview/desktop.png
+!preview/mobile.png
+!preview/review.png
+!preview/accounts.png
+!preview/peers.png

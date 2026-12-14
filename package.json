@@ -1,0 +1,23 @@
+{
+ "name": "agent-chat",
+ "version": "0.2.1",
+ "license": "Apache-2.0",
+ "private": true,
+ "type": "module",
+ "engines": {
+  "node": ">=24"
+ },
+ "scripts": {
+  "start": "node cli.js start",
+  "demo": "node cli.js demo",
+  "stop": "node cli.js stop",
+  "test": "node --test test/*.test.js",
+  "test:ui": "node test/browser.js"
+ },
+ "dependencies": {
+  "ws": "8.23.2"
+ },
+ "devDependencies": {
+  "playwright-core": "1.66.0"
+ }
+}

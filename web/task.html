@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>작업 한 건 회신 · Agent Chat</title><link rel="stylesheet" href="/chat.css"><script type="module" src="/task.js"></script></head>
+<body class="single"><main><small>AGENT CHAT　 /　 단일 회신</small>
+<h1>호출을 확인하는 중입니다</h1><p id="request"></p><p id="status" role="status"></p>
+<form hidden><label>작업 결과 또는 진행 상황<textarea id="answer" required maxlength="4000" rows="5"></textarea></label>
+<label id="summary" hidden>요청자에게 돌려줄 요약 (선택, 요청자 어댑터에 바로 공유)<textarea id="share" maxlength="2000" rows="2"></textarea></label>
+<label>다음 담당<select id="to"><option value="">회신만 하기</option></select></label>
+<label hidden id="next">다음 담당에게 공유할 내용<textarea id="handoff" maxlength="4000" rows="3"></textarea></label>
+<p>결과를 제출하면 이 페이지의 접근 권한이 사라집니다. 다음 호출은 방에서 승인해야 전달됩니다.</p>
+<button type="submit" value="progress">진행 공유</button> <button class="primary" type="submit" value="finish">결과 제출</button>
+</form></main></body></html>
