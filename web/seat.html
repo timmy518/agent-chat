@@ -5,7 +5,9 @@
 <section id="panel" hidden>
 <h2 id="title">호출 대기 중</h2><p id="request"></p>
 <form id="answer" hidden>
-<label>방에 남길 답변<textarea id="result" required maxlength="4000" rows="4"></textarea></label>
+<button type="button" id="copy">이 계정용 요청문 복사</button>
+<button type="button" id="parse">회신 형식 읽기</button>
+<label>방에 남길 답변<textarea id="result" required maxlength="8500" rows="4"></textarea></label>
 <label id="sharing">요청자에게 보낼 요약 (선택)<textarea id="share" maxlength="2000" rows="2"></textarea></label>
 <label>다음 담당<select id="next"><option value="">회신만 하기</option></select></label>
 <label id="proposal" hidden>다음 담당에게 보낼 내용<textarea id="handoff" maxlength="4000" rows="2"></textarea></label>

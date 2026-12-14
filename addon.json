@@ -1,11 +1,11 @@
 {
  "name":"agent-chat",
- "version":"0.2.1",
+ "version":"0.3.0",
  "license": "Apache-2.0",
  "start":"node cli.js start --port {port} --data {dataDir}",
  "stop":"node cli.js stop --data {dataDir}",
  "health":"/health",
  "ui":{"element":"agent-chat","script":"/chat.js"},
- "config":["port","dataDir","agents","limit"],
+ "config":["port","dataDir","agents","limit","portal-origin","portal-port"],
  "scope":"loopback"
 }

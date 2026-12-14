@@ -2,10 +2,11 @@ import http from 'node:http';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {WebSocketServer} from 'ws';
-import {Room,roster,check} from './core.js';
+import {Room,check} from './core.js';
+import {openProfile} from './profiles.js';
 
 const key=()=>randomBytes(32).toString('base64url');
-const ids=Object.keys(roster);
+
 const bind=(server,port)=>new Promise((resolve,reject)=>{
   server.once('error',reject);
   server.listen(port,'127.0.0.1',()=>resolve('http://127.0.0.1:'+server.address().port));
@@ -18,7 +19,7 @@ function guard(req,res,origin){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Content-Type-Options','nosniff');
-  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self' ws://"+new URL(origin).host+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self' "+(origin.startsWith('https:')?'wss':'ws')+"://"+new URL(origin).host+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
   check(req.headers.host===new URL(origin).host && (!req.headers.origin||req.headers.origin===origin));
 }
 async function body(req){
@@ -38,7 +39,12 @@ function send(s,p){
   if(s.bufferedAmount>4*1024*1024){s.terminate();return}
   s.send(JSON.stringify(p));
 }
-export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=6,onStop}={}){
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile}={}){
+  if(portalOrigin){
+    const origin=new URL(portalOrigin);
+    check(mode==='manual'&&origin.protocol==='https:'&&origin.origin===portalOrigin&&Number.isInteger(portalPort)&&portalPort>0,
+      '전용 HTTPS 주소와 고정 참여 포트를 함께 지정하세요.');
+  }
   const room=new Room(file,{mode,enabled,limit});
   const owner=key(), keys=Object.fromEntries([...room.enabled].map(id=>[id,key()]));
   const workers=new Map(),screens=new Set(),drafts=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:32768});
@@ -56,7 +62,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   }
   const dispatch=()=>{
     for(const [id,s] of workers){
-      if(s.readyState!==1)continue;
+      if(s.readyState!==1||seats.get(id)?.expires<=Date.now())continue;
       const offer=room.offer(id,seats.has(id)?'seat':'worker');
       if(offer)send(s,{type:'offer',...offer});
     }
@@ -64,8 +70,13 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   let running=true,scheduled=false;
   room.notify=events=>{
     for(const event of events){
+      if(event.type==='account'){
+        const update={type:'directory',roster:room.roster};
+        broadcast(update);
+        for(const worker of workers.values())send(worker,update);
+      }
       broadcast({type:'event',event});
-      if(event.type==='return'&&workers.has(event.recipient)&&event.assigned>=(seats.get(event.recipient)?.since||0))
+      if(event.type==='return'&&workers.has(event.recipient)&&!(seats.get(event.recipient)?.expires<=Date.now())&&event.assignedSeq>(seats.get(event.recipient)?.after??-1))
         send(workers.get(event.recipient),event);
       const j=event.job;
       if(j&&['cancelled','uncertain','done','expired'].includes(j.state)){
@@ -81,9 +92,10 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const portal=http.createServer(async(req,res)=>{
     try{
       guard(req,res,portalURL);
-      if(req.method==='GET')return serve(res,req.url==='/'?'/task.html':req.url,['/task.html','/task.js','/seat.html','/seat.js','/chat.css']);
+      if(req.method==='GET')return serve(res,req.url==='/'?'/task.html':req.url,['/task.html','/task.js','/seat.html','/seat.js','/relay.js','/accounts.js','/chat.css']);
       const data=await body(req), j=room.ticket(bearer(req));
-      if(req.url==='/task')return reply(res,{...room.delivery(j),roster,deadline:j.deadline});
+      check(!data?.to||data.to.length<=1);
+      if(req.url==='/task')return reply(res,{...room.delivery(j),roster:room.roster,deadline:j.deadline});
       check(req.url==='/reply'&&['progress','finish'].includes(data.op));
       room.command(j.target,{...data,job:j.id},'ticket');
       reply(res,{ok:true});
@@ -93,26 +105,32 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     try{
       guard(req,res,url);
       if(req.method==='GET'){
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.2.1',mode,connected:workers.size});
-        return serve(res,req.url==='/'?'/index.html':req.url,['/index.html','/chat.js','/relay.js','/chat.css']);
+        if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
+        if(req.url==='/health')return reply(res,{ok:true,version:'0.3.0',mode,connected:workers.size});
+        return serve(res,req.url==='/'?'/index.html':req.url,['/index.html','/chat.js','/accounts.js','/relay.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){
         if(req.url==='/stop'){reply(res,{ok:true});setImmediate(()=>close());return}
+        if(req.url==='/profile'){
+          check(mode==='manual'&&room.has(data.agent));
+          await profileLauncher(room.id,data.agent);
+          return reply(res,{ok:true});
+        }
         if(req.url==='/seat'){
           const id=data.agent;
-          check(mode==='manual'&&ids.includes(id)&&!keys[id]);
+          check(mode==='manual'&&room.has(id)&&!keys[id]);
           if(data.revoke===true){revoke(id);return reply(res,{ok:true})}
           check(!seats.has(id)&&!room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id));
           const token=key(),expires=Date.now()+1800000;
-          seats.set(id,{token,expires,since:Date.now(),after:room.one('SELECT coalesce(max(seq),0) n FROM log').n});
+          seats.set(id,{token,expires,after:room.one('SELECT coalesce(max(seq),0) n FROM log').n});
           room.enabled.add(id);presence();
           return reply(res,{url:portalURL+'/seat.html#'+token,expires});
         }
         check(req.url==='/issue'&&typeof data.job==='string');
         return reply(res,{url:portalURL+'/#'+room.issue(data.job)});
       }
-      const agent=ids.find(id=>keys[id]===token);
+      const agent=Object.keys(keys).find(id=>keys[id]===token);
       check(agent);
       if(req.url==='/v1/returns')return reply(res,room.returns(agent,data.after));
       if(req.url==='/v1/inbox'){
@@ -120,14 +138,15 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
         const j=room.one("SELECT * FROM jobs WHERE target=? AND channel='http' AND state IN ('offered','working')",agent);
         return reply(res,j?{...room.delivery(j),state:j.state}:room.offer(agent,'http')||null);
       }
-      check(req.url==='/v1/action');
+      check(req.url==='/v1/action'&&!workers.has(agent));
       reply(res,room.command(agent,data,'http'));
     }catch{reply(res,{error:'요청 또는 인증 정보를 확인하세요.'},400)}
   });
   let url,portalURL;
   try{
     url=await bind(server,port);
-    portalURL=await bind(portal,portalPort);
+    const portalLocal=await bind(portal,portalPort);
+    portalURL=portalOrigin||portalLocal;
   }catch(e){server.close();portal.close();room.close();throw e}
   for(const listener of [server,portal])listener.on('upgrade',(req,socket,head)=>{
     const guest=listener===portal;
@@ -153,13 +172,13 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
           m=JSON.parse(raw);
           if(!actor){
             check(m.type==='hello'&&typeof m.key==='string');
-            actor=guest?ids.find(id=>seats.get(id)?.token===m.key&&seats.get(id).expires>Date.now()):
-                m.key===owner?'user':ids.find(id=>keys[id]===m.key);
+            actor=guest?[...seats.keys()].find(id=>seats.get(id)?.token===m.key&&seats.get(id).expires>Date.now()):
+                m.key===owner?'user':Object.keys(keys).find(id=>keys[id]===m.key);
             check(actor);
             clearTimeout(authTimer);
             if(actor==='user'){
               screens.add(s);
-              send(s,{type:'welcome',mode,roster,limit,room:room.id,enabled:[...room.enabled]});
+              send(s,{type:'welcome',mode,roster:room.roster,remotePortal:!!portalOrigin,limit,room:room.id,enabled:[...room.enabled]});
               let after=m.room===room.id&&Number.isSafeInteger(m.after)&&m.after>=0?m.after:0;
               for(;;){
                 const events=room.history(after,100);
@@ -170,11 +189,12 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
               presence();send(s,{type:'ready'});
             }else{
               if(workers.has(actor)){s.close(1008);return}
-              workers.set(actor,s);send(s,{type:'welcome',actor,mode,roster,expires:seats.get(actor)?.expires});presence();
+              if(room.one("SELECT 1 FROM jobs WHERE target=? AND channel='http' AND state IN ('offered','working')",actor)){s.close(1008);return}
+              workers.set(actor,s);send(s,{type:'welcome',actor,mode,roster:room.roster,expires:seats.get(actor)?.expires});presence();
               if(m.after!=null){
                 let cursor=guest?Math.max(seats.get(actor).after,Number.isSafeInteger(m.after)?m.after:0):m.after;
                 for(;;){
-                  const batch=room.returns(actor,cursor,seats.get(actor)?.since||0);
+                  const batch=room.returns(actor,cursor,seats.get(actor)?.after??-1);
                   for(const notice of batch)send(s,notice);
                   if(batch.length<100)break;
                   cursor=batch.at(-1).seq;
@@ -188,6 +208,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
             return;
           }
           if(actor!=='user')check(workers.get(actor)===s && (!guest||seats.get(actor)?.expires>Date.now()));
+          if(guest&&m.to!=null)check(Array.isArray(m.to)&&m.to.length<=1);
           if(m.op==='draft'){
             const j=room.get(m.job);
             check(j&&j.target===actor&&j.state==='working'&&j.channel===(guest?'seat':'worker')&&m.attempt===j.attempts&&
@@ -197,7 +218,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
           const value=room.command(actor,m,guest?'seat':'worker');
           send(s,{type:'ok',id:m.id,value});
         }catch(e){
-          if(!actor){s.close(1008);return}
+          if(!actor||(!screens.has(s)&&workers.get(actor)!==s)){s.close(1008);return}
           send(s,{type:'error',id:m?.id,error:e.message});
         }
       });

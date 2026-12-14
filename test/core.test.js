@@ -20,11 +20,11 @@ function fixture(t,options={}){
 }
 test('leading aliases only, no embedded mentions, no repeated targets',()=>{
   assert.deepEqual(parseMention('@뮤즈, @MUSE @듀엣 확인'),{targets:['muse','duet'],text:'확인'});
-  for(const s of ['문서에 @키링','a@pickle.com','> @뮤즈','`@클릭`'])assert.deepEqual(parseMention(s).targets,[]);
+  for(const s of ['문서에 @뮤즈2','a@pickle.com','> @뮤즈','`@피클2`'])assert.deepEqual(parseMention(s).targets,[]);
   assert.deepEqual(parseMention('@Claude Duet @클로드 듀엣 확인').targets,['duet']);
   assert.throws(()=>parseMention('@everyone do it'));
 });
-test('all twenty directed calls, selected context only, parent conserved',t=>{
+test('all thirty directed calls, selected context only, parent conserved',t=>{
   const {room,act,post,ack}=fixture(t);
   let count=0;
   for(const a of ids)for(const b of ids)if(a!==b){
@@ -40,14 +40,14 @@ test('all twenty directed calls, selected context only, parent conserved',t=>{
     act(b,'finish',{...child,text:'@뮤즈 incidental'});
     count++;
   }
-  assert.equal(count,20);
-  assert.equal(room.one('SELECT count(*) n FROM jobs').n,40);
+  assert.equal(count,30);
+  assert.equal(room.one('SELECT count(*) n FROM jobs').n,60);
 });
 test('one writer per agent, two parallel recipients, sequential queued delivery',t=>{
   const {room,act,post,ack}=fixture(t);
-  post('@뮤즈 @키링 A');const later=post('@뮤즈 B');
+  post('@뮤즈 @뮤즈2 A');const later=post('@뮤즈 B');
   const first=ack('muse');assert.equal(room.offer('muse'),undefined);
-  assert.equal(ack('keyring').prompt,'A');
+  assert.equal(ack('muse2').prompt,'A');
   act('muse','finish',{...first,text:'done'});
   assert.equal(ack('muse').job,later.jobs[0]);
 });
@@ -70,25 +70,25 @@ test('idempotent messages, duplicate result and transaction rollback',t=>{
 });
 test('budget is shared across all branches, final text survives a blocked follow-up',t=>{
   const {room,act,post,ack}=fixture(t,{limit:3});
-  post('@뮤즈 @클릭 A');
-  act('muse','finish',{...ack('muse'),text:'A',to:['keyring'],prompt:'B'});
-  const last=act('click','finish',{...ack('click'),text:'B',to:['duet'],prompt:'C'});
+  post('@뮤즈 @피클2 A');
+  act('muse','finish',{...ack('muse'),text:'A',to:['muse2'],prompt:'B'});
+  const last=act('pickle2','finish',{...ack('pickle2'),text:'B',to:['duet'],prompt:'C'});
   assert.deepEqual(last.jobs,[]);
   assert.equal(room.history().at(-1).type,'blocked');
   assert.equal(room.history().filter(e=>e.type==='result').length,2);
 });
 test('3 attempts, stale receipts refused, no retry after receipt',t=>{
   const {room,act,post,advance,ack}=fixture(t);
-  const [job]=post('@키링 A').jobs;
-  const first=room.offer('keyring');advance(3001);
-  const second=room.offer('keyring');assert.equal(second.job,job);
-  assert.throws(()=>act('keyring','ack',first));
-  advance(3001);room.offer('keyring');advance(3001);
+  const [job]=post('@뮤즈2 A').jobs;
+  const first=room.offer('muse2');advance(3001);
+  const second=room.offer('muse2');assert.equal(second.job,job);
+  assert.throws(()=>act('muse2','ack',first));
+  advance(3001);room.offer('muse2');advance(3001);
   assert.equal(room.get(job).state,'expired');
-  post('@키링 B');const d=ack('keyring');advance(600001);
+  post('@뮤즈2 B');const d=ack('muse2');advance(600001);
   assert.equal(room.get(d.job).state,'uncertain');
-  assert.throws(()=>act('keyring','finish',{...d,text:'late'}));
-  post('@키링 C');assert.equal(room.offer('keyring'),undefined);
+  assert.throws(()=>act('muse2','finish',{...d,text:'late'}));
+  post('@뮤즈2 C');assert.equal(room.offer('muse2'),undefined);
 });
 test('ordinary agent cannot approve, spoof a sender, stop, or complete another job',t=>{
   const {room,act,user,ack}=fixture(t);
@@ -101,7 +101,7 @@ test('ordinary agent cannot approve, spoof a sender, stop, or complete another j
   assert.throws(()=>act('pickle','finish',{...d,text:'false'}));
   assert.throws(()=>act('duet','stop'));
   assert.equal(user('stop').cancelled,1);
-  assert.throws(()=>act('duet','finish',{...d,text:'late',to:['click'],prompt:'test'}));
+  assert.throws(()=>act('duet','finish',{...d,text:'late',to:['pickle2'],prompt:'test'}));
   assert.equal(room.get(job).state,'cancelled');
 });
 test('manual reply cannot hand off until a separate approval',t=>{

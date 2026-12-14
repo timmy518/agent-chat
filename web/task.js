@@ -13,6 +13,7 @@ try{
   $('#request').textContent=task.prompt;
   $('#status').textContent='이 호출에만 답할 수 있습니다. 만료 시각 '+new Date(task.deadline).toLocaleTimeString('ko');
   for(const [id,name] of Object.entries(task.roster))if(id!==task.recipient)$('#to').add(new Option(name,id));
+  $('#to').disabled=task.probe;$('button[value=progress]').hidden=task.probe;
   $('#to').onchange=()=>$('#next').hidden=!$('#to').value;
   $('#summary').hidden=task.from==='user';
   $('form').hidden=false;

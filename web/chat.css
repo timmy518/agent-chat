@@ -34,11 +34,9 @@ h2 span{margin-left:5px}
 .person strong{font-size:14px}
 .person i{margin-left:auto;width:7px;height:7px;border-radius:50%;background:#505964}
 .person .online{background:var(--accent)}
-.avatar{width:36px;height:36px;flex:0 0 36px;display:inline-grid;place-items:center;background:#2c3849;color:#ccdcff;font-weight:700;border-radius:12px}
+.avatar{font-size:13px;width:36px;height:36px;flex:0 0 36px;display:inline-grid;place-items:center;background:#2c3849;color:#ccdcff;font-weight:700;border-radius:12px}
 .muse{background:#31345b;color:#c4c2ff}
 .pickle{background:#223f37;color:#9ee3b0}
-.click{background:#493525;color:#ffd095}
-.keyring{background:#472d46;color:#ffbae7}
 .duet{background:#4c312a;color:#ffb69a}
 .asideinfo{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}
 .asideinfo h2{margin-bottom:9px}
@@ -62,7 +60,7 @@ h3{font-size:clamp(21px,2.1vw,32px);line-height:1.4;margin:10px 0 14px;letter-sp
 .examples button{color:var(--accent);background:#1b2e2a;border-color:#31514a}
 .examples button:hover{background:#254339}
 .typing{padding:10px 0;color:var(--blue)}
-.bottom{padding:8px 24px 22px}
+.bottom{min-width:0;padding:8px 24px 22px}
 #compose{background:#1c2128;border:1px solid #394350;border-radius:16px;padding:13px 15px}
 #compose:focus-within{border-color:#699c90}
 textarea,select{width:100%;background:#15191e;border:1px solid #3d4650;padding:11px;border-radius:9px;resize:vertical;display:block;margin:9px 0}
@@ -71,8 +69,9 @@ textarea::placeholder{color:#96a0ad}
 .bar{justify-content:space-between}
 .primary{background:var(--accent);color:#0a2a20;font-weight:700;border:0;padding:9px 18px}
 .primary:hover{background:#a5f3dd}
-#queue{overflow-x:auto;gap:6px}
-#queue button{white-space:nowrap;margin:2px 0 10px;color:var(--blue);font-size:12px}
+#queue{overflow:auto;gap:6px;flex-wrap:wrap;max-height:108px;align-content:flex-start}
+#queue:not(:empty){padding-bottom:9px}
+#queue button{white-space:nowrap;margin:0;color:var(--blue);font-size:12px}
 #notice,.warning{color:var(--red);font-size:13px}
 #notice:not(:empty){margin-bottom:8px}
 .card{display:block;text-align:left;width:100%;padding:14px;margin-bottom:10px;background:#1f252d}
@@ -87,6 +86,15 @@ dialog h2{margin:0;font-size:18px}
 .close{background:none;border:none;font-size:22px}
 #detail .bar{padding:5px 0}hr{border:none;border-top:1px solid var(--line);margin:22px 0}#detail button{margin:5px 6px 6px 0}
 #detail p,#request,#status,.single form p{margin:14px 0}
+.additions{display:flex;flex-wrap:wrap;gap:4px}
+.additions button{color:var(--accent);background:#1b2e2a}
+.member{border-top:1px solid var(--line);flex-wrap:wrap;gap:4px;font-size:14px}
+.member strong{font-size:14px}
+.qr canvas{display:block;width:min(100%,405px);margin:auto;image-rendering:pixelated}
+.qr:empty{display:none}
+.member a{flex:1 0 auto}
+.member button{font-size:12px}
+#detail [role=status]:not(:empty){color:var(--accent)}
 .prompt,#request{background:var(--bg);padding:14px;border-radius:9px}
 .single main{margin:8vh auto}
 .single h1{font-size:23px;margin-top:12px}
@@ -100,11 +108,12 @@ dialog h2{margin:0;font-size:18px}
   aside h2,.asideinfo,#network,#hint{display:none}
   #people{display:flex;overflow:auto;gap:3px}.person{width:auto;flex:1;flex-direction:column;gap:3px;white-space:nowrap;padding:5px 2px;text-align:center}
   .person strong{font-size:12px}.person small{font-size:10px}.person i{display:none}
-  .avatar{width:30px;height:30px;flex-basis:30px;border-radius:10px;font-size:13px}
+  .avatar{width:30px;height:30px;flex-basis:30px;border-radius:10px;font-size:11px}
+  #queue{flex-wrap:nowrap;overflow-x:auto;max-height:none}
   .heading{padding:11px 14px;gap:6px}h1{font-size:15px}
   .empty{margin-top:5vh}.bottom{padding:6px 12px 12px}#scroll{padding:9px 13px;scrollbar-gutter:auto}
   #compose{padding:9px 12px}#compose .bar{justify-content:flex-end}
   button{padding:7px 10px}.examples{gap:7px}.byline{gap:5px}article{gap:8px}
   .message p{font-size:14px}.badge{font-size:11px;padding:3px 6px}
 }
-@container (max-width:470px){#grant{padding:5px;font-size:11px}header{gap:5px}.symbol,#stats{display:none}.brand{font-size:13px}.stop{font-size:12px}.person small{font-size:9px}}
+@container (max-width:470px){#grant{padding:5px;font-size:11px}header{flex-wrap:wrap}.member button{padding:6px}.member strong{font-size:12px}dialog{padding:15px}header{gap:5px}.symbol,#stats{display:none}.brand{font-size:13px}.stop{font-size:12px}.person small{font-size:9px}}

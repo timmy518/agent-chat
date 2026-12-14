@@ -1,19 +1,19 @@
 import {DatabaseSync} from 'node:sqlite';
-import {randomUUID,createHash,randomBytes} from 'node:crypto';
+import {randomUUID,createHash,randomBytes,randomInt} from 'node:crypto';
 
-export const roster = Object.freeze({muse:'뮤즈',pickle:'피클',click:'클릭',keyring:'키링',duet:'클로드듀엣'});
+import {roster,services,serviceOf,accountId,directory,resolveName} from './web/accounts.js';
+export {roster};
 const digest = s => createHash('sha256').update(s).digest('hex');
-const agents = Object.keys(roster);
+
 export function check(condition,error='잘못된 요청입니다.'){
   if (!condition) throw new Error(error);
 }
 const validText = (s,max=4000) => typeof s==='string' && !!s.trim() && s.length<=max;
-export function parseMention(value) {
+export function parseMention(value,names=roster) {
   let text=value.trim(), targets=[];
   while(text.startsWith('@')) {
-    const m=text.match(/^@(클로드\s+듀엣|claude\s+duet|[^\s,]+)(?:[\s,]+|$)/iu);
-    const name=m?.[1].toLowerCase().replace(/\s+/g,'').replace(/^claudeduet$/,'duet');
-    const id=agents.find(k=>k===name || roster[k]===name || (k==='duet' && name==='듀엣'));
+    const m=text.match(/^@(클로드\s+듀엣\d*|claude\s+duet\d*|[^\s,]+)(?:[\s,]+|$)/iu);
+    const id=m&&resolveName(m[1],names);
     check(id,'호출할 이름을 확인하세요. 본문 중간의 @는 호출하지 않습니다.');
     if (!targets.includes(id)) targets.push(id);
     text=text.slice(m[0].length);
@@ -22,19 +22,21 @@ export function parseMention(value) {
 }
 export const active=['review','queued','offered','working','uncertain'];
 export class Room {
-  constructor(file=':memory:',{limit=6,mode='manual',enabled=[],now=Date.now}={}){
-    check(Number.isInteger(limit)&&limit>=2&&limit<=10,'호출 예산은 2~10입니다.');
-    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(x=>agents.includes(x)));
+  constructor(file=':memory:',{limit=8,mode='manual',enabled=[],now=Date.now}={}){
+    check(Number.isInteger(limit)&&limit>=2&&limit<=100,'호출 예산은 2~100입니다.');
+    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(serviceOf));
     this.mode=mode;
     this.limit=limit;
-    this.enabled=new Set(mode==='demo'?agents:enabled);
     this.now=now;
     this.db=new DatabaseSync(file);
     this.db.exec(`
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=FULL;
+      CREATE TABLE IF NOT EXISTS probes(job TEXT PRIMARY KEY,expected TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT);
       CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY, at INTEGER, payload TEXT);
+      CREATE INDEX IF NOT EXISTS jobEvents ON log(json_extract(payload,'$.job.id'));
       CREATE TABLE IF NOT EXISTS dedup(actor TEXT, id TEXT, hash TEXT, result TEXT, PRIMARY KEY(actor,id));
       CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, root TEXT, parent TEXT, sender TEXT, target TEXT, prompt TEXT,
@@ -48,6 +50,9 @@ export class Room {
     this.sql("INSERT OR IGNORE INTO meta VALUES ('id',?)",randomUUID());
     this.id=this.one("SELECT v FROM meta WHERE k='id'").v;
     check(this.one("SELECT v FROM meta WHERE k='mode'").v===mode,'시험과 전달 기록은 각각 다른 폴더에 보관하세요.');
+    for(const id of [...Object.keys(roster),...enabled])this.sql('INSERT OR IGNORE INTO accounts VALUES (?)',id);
+    this.refreshRoster();
+    this.enabled=new Set(mode==='demo'?Object.keys(this.roster):enabled);
     this.change(()=>{
       for (const j of this.all("SELECT * FROM jobs WHERE state IN ('offered','working')")) {
         if (j.state==='offered') this.set(j,j.attempts>=3?'expired':'queued');
@@ -55,6 +60,10 @@ export class Room {
       }
     });
   }
+  refreshRoster(){
+    this.roster=directory(this.all('SELECT id FROM accounts ORDER BY rowid').map(row=>row.id));
+  }
+  has(id){return typeof id==='string'&&Object.hasOwn(this.roster,id)}
   one(q,...p){return this.db.prepare(q).get(...p)}
   all(q,...p){return this.db.prepare(q).all(...p)}
   sql(q,...p){return this.db.prepare(q).run(...p)}
@@ -67,6 +76,7 @@ export class Room {
     catch(e){this.db.exec('ROLLBACK');throw e}
     const events=this.pending;
     this.pending=null;
+    if(events.some(e=>e.type==='account'))this.refreshRoster();
     if(events.length) this.notify?.(events);
     return result;
   }
@@ -79,20 +89,21 @@ export class Room {
     return this.all('SELECT * FROM log WHERE seq>? ORDER BY seq LIMIT ?',after,limit)
       .map(({seq,at,payload})=>({...JSON.parse(payload),at,seq}));
   }
-  returns(actor,after=0,since=0){
-    check(agents.includes(actor) && Number.isSafeInteger(after)&&after>=0);
-    return this.all("SELECT seq,at,payload FROM log WHERE seq>? AND json_extract(payload,'$.type')='return' AND json_extract(payload,'$.recipient')=? AND coalesce(json_extract(payload,'$.assigned'),0)>=? ORDER BY seq LIMIT 100",after,actor,since)
+  returns(actor,after=0,issuedAfter=-1){
+    check(this.has(actor) && Number.isSafeInteger(after)&&after>=0);
+    return this.all("SELECT seq,at,payload FROM log WHERE seq>? AND json_extract(payload,'$.type')='return' AND json_extract(payload,'$.recipient')=? AND coalesce(json_extract(payload,'$.assignedSeq'),0)>? ORDER BY seq LIMIT 100",after,actor,issuedAfter)
       .map(({seq,at,payload})=>({...JSON.parse(payload),at,seq}));
   }
   get(id){return this.one('SELECT * FROM jobs WHERE id=?',id)}
-  view(j){const {pass,deadline,...v}=j;return v}
+  isProbe(j){return !!this.one('SELECT 1 FROM probes WHERE job=?',j.id)}
+  view(j){const {pass,deadline,...v}=j;return {...v,probe:this.isProbe(j)}}
   set(j,state,reason='',deadline=0,channel=j.channel){
     this.sql("UPDATE jobs SET state=?,deadline=?,channel=?,pass=CASE WHEN ?='working' THEN pass ELSE NULL END WHERE id=?",
       state,deadline,channel,state,j.id);
     this.event({type:'state',job:this.view(this.get(j.id)),reason});
   }
-  queue({root,parent=null,sender,targets,prompt,review=false}){
-    check(Array.isArray(targets)&&targets.length&&targets.every(id=>agents.includes(id)&&id!==sender),'수신자를 확인하세요.');
+  queue({root,parent=null,sender,targets,prompt,review=false,expected}){
+    check(Array.isArray(targets)&&targets.length&&targets.every(id=>this.has(id)&&id!==sender),'수신자를 확인하세요.');
     check(validText(prompt),'요청은 1~4000자로 입력하세요.');
     const to=[...new Set(targets)];
     const used=this.one('SELECT count(*) n FROM jobs WHERE root=?',root).n;
@@ -105,13 +116,14 @@ export class Room {
       const id=randomUUID(),state=review?'review':'queued';
       this.sql('INSERT INTO jobs(id,root,parent,sender,target,prompt,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?)',
         id,root,parent,sender,target,prompt,state,this.now(),this.now()+86400000);
+      if(expected)this.sql('INSERT INTO probes VALUES (?,?)',id,expected);
       this.event({type:'state',job:this.view(this.get(id)),reason:''});
       ids.push(id);
     }
     return ids;
   }
   command(actor,c,via='worker'){
-    check(actor==='user'||agents.includes(actor));
+    check(actor==='user'||this.has(actor));
     check(c && typeof c.id==='string' && /^[a-zA-Z0-9_-]{8,100}$/.test(c.id),'요청 ID가 필요합니다.');
     const hash=digest(JSON.stringify(c));
     return this.change(()=>{
@@ -124,6 +136,29 @@ export class Room {
   }
   perform(actor,c,via){
     const user=actor==='user';
+    if(c.op==='addAccount'){
+      check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service));
+      let n=2;
+      while(this.has(accountId(c.service,n)))n++;
+      check(n<=99,'서비스별 계정은 99개까지입니다.');
+      const account=accountId(c.service,n);
+      this.sql('INSERT INTO accounts VALUES (?)',account);
+      this.event({type:'account',account});
+      return {account};
+    }
+    if(c.op==='probe'){
+      check(user&&this.mode==='manual'&&Array.isArray(c.to)&&c.to.length>0&&c.to.length<=this.limit&&
+        c.to.every(id=>this.has(id))&&new Set(c.to).size===c.to.length,'시험할 계정과 호출 한도를 확인하세요.');
+      const root=randomUUID();
+      this.event({type:'post',root,sender:actor,text:'계정마다 다른 번호로 회신을 확인합니다.',targets:c.to,via:'user'});
+      const jobs=c.to.flatMap(id=>{
+        const tag='AC-'+id.toUpperCase()+'-'+randomBytes(5).toString('hex').toUpperCase();
+        const a=randomInt(11,60),b=randomInt(10,41);
+        const prompt=this.roster[id]+' 연결 시험입니다. 외부 도구나 저장 기능을 쓰지 말고 '+a+' + '+b+'를 계산해 주세요. 한 줄로 '+tag+' 뒤에 공백 하나와 계산 결과만 적어 주세요.';
+        return this.queue({root,sender:actor,targets:[id],prompt,expected:tag+' '+(a+b)});
+      });
+      return {root,jobs};
+    }
     if (c.op==='post') {
       check(validText(c.text),'본문은 1~4000자로 입력하세요.');
       if(!user){
@@ -132,7 +167,7 @@ export class Room {
         check(recent.n<3,'새 호출은 분당 3건까지입니다.');
         check(Array.isArray(c.to)&&c.to.length===1,'새 작업은 한 명에게만 요청할 수 있습니다.');
       }
-      const {text,targets}=user?parseMention(c.text):{text:c.text,targets:c.to};
+      const {text,targets}=user?parseMention(c.text,this.roster):{text:c.text,targets:c.to};
       check(validText(text),'호출할 내용을 적어 주세요.');
       const root=randomUUID();
       this.event({type:'post',root,sender:actor,text,targets,via:user?'user':via});
@@ -150,6 +185,7 @@ export class Room {
     const j=this.get(c.job);
     check(j && (user||j.target===actor) && active.includes(j.state),'이미 닫혔거나 접근할 수 없는 호출입니다.');
     if(c.op==='cancel'){check(user);this.set(j,'cancelled','사용자 취소');return {}}
+    check(this.has(j.target)&&(!j.sender||j.sender==='user'||this.has(j.sender)),'보류된 서비스의 요청은 취소만 가능합니다.');
     check(j.expires>this.now(),'호출이 만료되었습니다.');
     if(c.op==='approve'){
       check(user&&j.state==='review');
@@ -168,9 +204,13 @@ export class Room {
     }
     check(j.state==='working'||(user&&j.state==='uncertain'),'수신 확인이 먼저 필요합니다.');
     if(!user) check(j.channel===via && j.deadline>this.now() && (via==='ticket'||j.attempts===c.attempt));
+    const probe=this.one('SELECT expected FROM probes WHERE job=?',j.id);
+    if(probe)check(c.op==='finish'&&typeof c.text==='string'&&c.text.trim().replace(/\s+/g,' ')===probe.expected&&
+      !c.to?.length,'계정별 시험 번호와 계산 결과를 확인하세요. 시험에는 다음 담당을 지정할 수 없습니다.');
     if(c.share!=null&&c.share!==''){
       check(j.sender!=='user'&&validText(c.share,2000)&&['progress','finish'].includes(c.op));
-      this.event({type:'return',assigned:j.created,root:j.root,jobId:j.id,sender:j.target,recipient:j.sender,text:c.share,stage:c.op,via:user?'manual':via});
+      const assignedSeq=this.one("SELECT min(seq) n FROM log WHERE json_extract(payload,'$.job.id')=?",j.id).n;
+      this.event({type:'return',assigned:j.created,assignedSeq,root:j.root,jobId:j.id,sender:j.target,recipient:j.sender,text:c.share,stage:c.op,via:user?'manual':via});
     }
     if(c.op==='progress'){
       check(validText(c.text,1000));
@@ -180,15 +220,16 @@ export class Room {
     check(c.op==='finish'&&validText(c.text),'답을 1~4000자로 입력하세요.');
     const to=c.to??[];
     check(Array.isArray(to));
-    this.event({type:'result',root:j.root,jobId:j.id,sender:j.target,text:c.text,via:user?'manual':via,targets:to});
+    this.event({type:'result',probe:!!probe,root:j.root,jobId:j.id,sender:j.target,text:c.text,via:user?'manual':via,targets:to});
     this.set(j,'done');
     const jobs=to.length?this.queue({root:j.root,parent:j.id,sender:j.target,targets:to,prompt:c.prompt,
       review:this.mode!=='demo'||user}):[];
     return {root:j.root,jobs};
   }
   next(target){
+    if(!this.has(target))return;
     if(this.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('offered','working','uncertain')",target)) return;
-    return this.one("SELECT * FROM jobs WHERE target=? AND state='queued' AND expires>? ORDER BY rowid LIMIT 1",target,this.now());
+    return this.one("SELECT * FROM jobs WHERE target=? AND state='queued' AND expires>? AND (sender='user' OR sender IN (SELECT id FROM accounts)) ORDER BY rowid LIMIT 1",target,this.now());
   }
   offer(target,channel='worker'){
     const j=this.next(target);
@@ -199,7 +240,7 @@ export class Room {
       return this.delivery(this.get(j.id));
     });
   }
-  delivery(j){return {job:j.id,root:j.root,parent:j.parent,from:j.sender,recipient:j.target,prompt:j.prompt,attempt:j.attempts}}
+  delivery(j){return {probe:this.isProbe(j),job:j.id,root:j.root,parent:j.parent,from:j.sender,recipient:j.target,prompt:j.prompt,attempt:j.attempts}}
   issue(id){
     const j=this.get(id);
     check(j&&j.state==='queued'&&this.next(j.target)?.id===id,'이 호출은 링크를 만들 수 없습니다.');

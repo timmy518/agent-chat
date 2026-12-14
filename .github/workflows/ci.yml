@@ -1,0 +1,27 @@
+name: Agent Chat checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      BROWSER_CHANNEL: msedge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run check:history
+      - run: npm test
+      - run: npm run test:ui
+      - run: npm run test:profiles

@@ -6,7 +6,7 @@ import {launch} from './server.js';
 import {demoClients} from './demo.js';
 
 const {values:opt,positionals:[cmd='start']}=parseArgs({allowPositionals:true,options:{
-  port:{type:'string'},data:{type:'string'},agents:{type:'string'},limit:{type:'string'},open:{type:'boolean'}
+  port:{type:'string'},'portal-port':{type:'string'},'portal-origin':{type:'string'},data:{type:'string'},agents:{type:'string'},limit:{type:'string'},open:{type:'boolean'}
 }});
 const data=resolve(opt.data||'data'),lock=join(data,'runtime.local.json');
 const read=()=>JSON.parse(readFileSync(lock,'utf8'));
@@ -31,9 +31,10 @@ if(cmd==='stop'){
   function clean(){if(existsSync(lock)&&read().pid===process.pid)unlinkSync(lock)}
   process.once('exit',clean);
   const app=await launch({port:Number(opt.port??47879),file:join(data,mode+'.sqlite'),mode,
-    enabled:opt.agents?.split(',').filter(Boolean),limit:Number(opt.limit??6),onStop:clean});
+    enabled:opt.agents?.split(',').filter(Boolean),limit:Number(opt.limit??8),portalPort:Number(opt['portal-port']??0),portalOrigin:opt['portal-origin'],onStop:clean});
   write({url:app.url,owner:app.owner,keys:app.keys});
   if(demo)demoClients(app);
+  if(opt['portal-origin'])console.log('참여자 전용 HTTPS 주소',app.portalURL,'· 관리 포트는 프록시로 노출하지 마세요.');
   const local=app.url+'/#'+app.owner;
   console.log(demo?'모의 연습 · 실제 앱에 보내지 않습니다.':'직접 전달 · 실제 앱에 자동 발송하지 않습니다.');
   console.log('이 PC에서만 쓰는 관리 화면 (주소 공유 금지)\n'+local+'\nCtrl+C로 종료');

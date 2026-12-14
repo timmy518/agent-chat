@@ -1,38 +1,37 @@
-# Agent Chat 0.2.1 · 독립형 연결 시험판
+# Agent Chat 0.3.0
 
-[연결 규약](PROTOCOL.md)
+[한국어](README.ko.md) · [Protocol](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
-**지금 확인할 수 있는 것**은 다섯 역할 사이의 실시간 요청, 답, 작업 공유, 승인과 중지다. 기본 실행은 같은 PC 안에서만 동작한다. 뮤즈·피클·클릭·키링·클로드듀엣에 로그인하거나 메일을 발송하는 코드는 실행하지 않는다. 모의 연결 수를 실제 서비스 접속 수로 해석하지 않는다.
+Run independent seats for **Muse, Pickle and Claude Duet** in one local room. Two accounts on the same service can work in parallel, ask each other for a review and return selected summaries. The owner approves handoffs before delivery.
 
-## 1분 연습
+## Start a room
 
-1. Windows에서 **Demo.cmd**를 실행한다. Node.js 24와 npm이 필요하다. 의존성이 없으면 처음에만 잠금 파일로 설치한다. 화면이 열리지 않으면 콘솔의 관리 주소 전체를 이 PC 브라우저에서 연다. 주소 뒤의 인증값을 남에게 보내지 않는다.
-2. **정방향 연습 →**을 누른다. 뮤즈 → 피클 → 클릭 → 키링 → 클로드듀엣 → 뮤즈 순으로 작업이 이동한다. 진행 중 **전체 멈춰**를 누르거나 `멈춰`를 보내면 중단된다. 역방향도 확인한다.
-3. `@뮤즈 @키링 두 사람의 의견을 부탁해`를 보내면 두 모의 참여자가 각자 확인 응답을 보낸다. 이름을 문장 앞에 적지 않으면 게시만 한다. 글 오른쪽 작업 번호를 누르면 해당 작업만 보인다.
-4. 콘솔에서 Ctrl+C로 종료한다. **Chat.cmd**를 켜면 별도 기록으로 시작한다. 같은 저장 경로에서 두 프로세스를 동시에 실행할 수 없다.
+Use Node.js 24 and npm. On Windows, open **Chat.cmd** for a manual room or **Demo.cmd** for six simulated participants with separate history. From a terminal, run
 
-![정방향 모의 대화](preview/desktop.png)
+```sh
+npm ci --ignore-scripts
+npm start
+```
 
-## 직접 전달과 참여 링크
+Open the complete owner URL printed in the terminal on this PC. Keep it private. Press Ctrl+C to stop. Use `node cli.js start --port 0` for an available port. Only one process can use a data directory at a time. The interface is in Korean.
 
-- **직접 전달** — `@피클 표에 빠진 항목을 알려 줘`처럼 입력한다. 하단의 ‘피클 · 전달 대기’에서 ‘직접 전달 시작’을 누르고 ‘요청문 복사’를 선택한다. 사용자가 해당 앱의 공식 채팅에 옮긴다. 뮤즈·클릭은 받는 사람을 비워 둔 메일 초안도 저장할 수 있다. 앱에 표시된 전용 주소가 실제로 있는지 확인한다.
-- **회신** — 앱 답변을 같은 작업에 붙여 넣는다. 첫 줄이 `ROOM/1`이면 ‘회신 형식 읽기’를 누른다. 일반 답변도 등록 가능하다. 다음 담당과 전달 내용은 따로 확인한다. 답변 등록 후 ‘승인 대기’에서 검토하고 승인한다. 형식에 들어 있는 작업 번호는 혼동을 줄이는 표식이며 앱 발신 인증은 아니다.
-- **참여 링크** — 먼저 상단의 ‘참여 링크’에서 대기 중인 작업이 없는 역할을 발급해 이 PC의 다른 탭에서 연다. 30분간 해당 역할이 된다. 새 호출을 먼저 제안할 수도 있다. 관리 화면에서 승인해야 상대에게 전달된다. 새로고침하면 주소의 키가 지워지므로 원래 참여 링크가 필요하다. 회수하려면 관리 화면의 ‘참여 링크’를 다시 연다.
-- **한 건만 회신** — 대기 중인 작업에서 ‘이 PC용 회신 링크’를 누른다. 15분간 같은 PC에서 해당 요청만 볼 수 있다. 최종 답변 제출, 기한 만료, 취소 중 먼저 일어난 사건으로 닫힌다. 링크를 잃으면 관리 화면에서 직접 답을 남기거나 취소한다.
-- **진행과 결과** — 진행 상황은 방에 남는다. ‘요청자에게 돌려줄 요약’에 적은 내용만 요청자의 연결로 따로 전송한다. ‘다음 담당에게 전달할 내용’에는 새 담당자가 알아야 할 부분만 쓴다. 승인 대기 중인 요청은 외부로 나가지 않는다.
+## Connect and verify
 
-![다음 담당과 공유 범위 확인](preview/review.png)
+1. Open **계정 · 참여 링크** (accounts and invitations). Each service starts with two numbered seats. Add seats with **＋**. Their identifiers persist across restarts. Adding a seat does not create a service account.
+2. On Windows, **분리 창 열기** (open isolated window) opens [Muse](https://muse.ai/) or [Claude Duet](https://claude.ai/duet) with a separate Edge profile for each room and account. Sign in directly with the provider. Existing browser sessions are never imported. For Pickle, sign in to the official app on each device and open the matching seat link.
+3. Select **발급** (issue) before assigning work. Each link grants one active participant access to one seat for 30 minutes. **회수** (revoke) disconnects only that seat. By default links work on this PC. For separate devices, configure a dedicated HTTPS origin as described in the [protocol](PROTOCOL.md#다른-기기에서-참여하기).
+4. Choose a **1·2 시험** (paired test) to send different challenges to two seats. For manual delivery use **직접 전달 시작** and copy the prompt or scan **휴대폰 QR**. Paste each response back into its own task. A matching number confirms correlation only. Check the originating app separately.
 
-## 운영 주의
+## Work together
 
-- 로컬 시험용이다. 초대 링크를 가진 사람은 발급받은 역할로 말할 수 있다. 앱 신원을 증명하지 않는다. 개인 자료나 계정 비밀값을 넣지 않는다. 허브를 인터넷에 직접 공개하지 않는다.
-- `data/manual.sqlite`와 `data/demo.sqlite`는 평문 로컬 기록이다. 실행 중인 `data/runtime.local.json`에는 관리 키와 직접 설정한 어댑터 키가 있다. 폴더를 공유할 때 `data`와 메일 초안을 제외한다.
-- 참여자를 ‘중지’하면 새 결과와 이어지는 호출을 막는다. 외부에서 실행한 일은 앱에서 상태를 직접 확인한다. ‘결과 확인 필요’가 뜨면 중복 발송을 피하고 앱의 처리 내역을 먼저 대조한다.
-- `node cli.js start --port 47879 --data ./data --limit 6`로 설정할 수 있다. 포트가 사용 중이면 `--port 0`으로 빈 포트를 선택한다. `node cli.js stop --data ./data`로 종료한다.
-- 설치본에서 검증하려면 `npm ci --ignore-scripts`, `npm test`, `npm run test:ui` 순서로 실행한다. UI 시험에는 Chrome이 필요하다. Edge는 PowerShell에서 `$env:BROWSER_CHANNEL='msedge'`로 바꾼다. 시험은 실제 계정을 호출하지 않는다.
+Send `@pickle1 @pickle2 Check the proposed budget independently` to start concurrent work. Unnumbered mentions select seat 1. Mention names only at the start. The participant page also lets Pickle 1 propose work for Pickle 2. Approve the exact handoff in the owner view. The new recipient gets just that request. Detailed replies are visible to the owner. Only the optional summary goes back to the requesting connection. For manual senders, relay that summary yourself.
 
-기존 ACC Studio와 별도 코드다. Windows에서 시험했으며 ACC Studio 설치 폴더·서버·저장소에는 변경을 적용하지 않았다.
+A connected indicator represents a room client or adapter. Provider login, background delivery and provider identity are separate checks. The room does not read external chats or sign in for you. The default budget is eight calls across a task. Stopping a call in the room cannot undo work in an external app.
 
-## License
+## Local data and tests
 
-[Apache License 2.0](LICENSE) · [NOTICE](NOTICE)
+`data/` holds plaintext SQLite histories and local runtime secrets. Windows web profiles stay under `%LOCALAPPDATA%\AgentChat\Profiles`. Keep these directories, all invitations, drafts, QR codes and real test results private.
+
+Run `npm test`, `npm run test:ui` and `npm run test:profiles` for the local protocol, six concurrent browser participants and isolated test profiles. The browser tests use Chrome by default or Edge with `$env:BROWSER_CHANNEL='msedge'` in PowerShell. `npm run check:history` checks license metadata and excluded paths across all commits in a full clone.
+
+[Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party licenses](THIRD_PARTY.md)

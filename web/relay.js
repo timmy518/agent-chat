@@ -1,3 +1,4 @@
+import {resolveName} from './accounts.js';
 // No network access. These helpers only prepare text and parse an explicit reply.
 export function draft(job,names){
   const targets=Object.keys(names).filter(k=>k!==job.target&&k!=='user').map(k=>names[k]).join(' / ');
@@ -23,7 +24,7 @@ export function readReply(raw,job,names){
   if(!text||text.length>4000)throw Error('답변은 1~4000자여야 합니다.');
   if(next<0)return {text,to:'',prompt:''};
   const who=lines[next].slice(4).trim().replace(/^@/,'');
-  const to=Object.keys(names).find(id=>names[id]===who||id===who);
+  const to=resolveName(who,names);
   const prompt=lines.slice(next+1).join('\n').trim();
   if(!to||to==='user'||to===job.target||!prompt||prompt.length>4000||/^NEXT(?:\s|$)/m.test(prompt))
     throw Error('다음 담당 한 명과 공유할 내용을 확인하세요.');

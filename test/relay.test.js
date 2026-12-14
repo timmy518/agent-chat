@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {draft,readReply,emailDraft} from '../web/relay.js';
 import {roster} from '../core.js';
-test('relay templates across all five apps, email without addressee and no header injection',()=>{
+test('relay templates across all six accounts, email without addressee and no header injection',()=>{
   for(const target of Object.keys(roster)){
     const job={id:randomUUID(),target,prompt:'한글 💬\r\nTo: unexpected@example.invalid'};
     const text=draft(job,roster),mail=emailDraft(job,roster);
@@ -15,7 +15,7 @@ test('relay templates across all five apps, email without addressee and no heade
 });
 test('only explicit, matching job replies suggest a next call',()=>{
   const job={id:randomUUID(),target:'muse'},first='ROOM/1 '+job.id+'\n답변\nNEXT ';
-  assert.deepEqual(readReply(first+'클릭\n공개 부분',job,roster),{text:'답변',to:'click',prompt:'공개 부분'});
-  for(const s of ['ROOM/1 other\nno',first+'뮤즈\n자기 호출',first+'user\n권한',first+'클릭\n요청\nNEXT 피클',first+'키링'])
+  assert.deepEqual(readReply(first+'뮤즈2\n공개 부분',job,roster),{text:'답변',to:'muse2',prompt:'공개 부분'});
+  for(const s of ['ROOM/1 other\nno',first+'뮤즈\n자기 호출',first+'user\n권한',first+'뮤즈2\n요청\nNEXT 피클',first+'키링\n보류'])
     assert.throws(()=>readReply(s,job,roster));
 });
