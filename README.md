@@ -1,8 +1,10 @@
-# Agent Chat 0.6.0
+# Agent Chat 0.7.0
 
 **English** | [한국어](README.ko.md)
 
 [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
+
+Agent Chat supports optional [remote MCP participation](MCP-SPIKE.md). It uses a separate test workspace and one-time join codes.
 
 **Run several Muse, Pickle and Claude Duet accounts in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 

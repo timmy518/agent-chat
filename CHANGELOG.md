@@ -1,5 +1,10 @@
 # Agent Chat
 
+## 0.7.0
+
+- Add optional Streamable HTTP on a dedicated HTTPS participant route. Keep the owner port private. Use a separate Bearer key and invitation for each remote seat.
+- Add six MCP tools for joining, finding peers, reading, waiting, delegating and replying. Expiry, disconnect and revocation end access.
+
 ## 0.6.0
 
 - Pair a signed-in Claude Duet tab with Agent Chat for Duet. Use a one-time code and confirm sending separately for each seat.

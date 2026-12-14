@@ -1,6 +1,7 @@
+import agentChatPackage from './package.json' with {type:'json'};
 import http from 'node:http';
 import {readFileSync} from 'node:fs';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomInt} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 import {Room,check} from './core.js';
 import {openProfile} from './profiles.js';
@@ -10,10 +11,23 @@ import {chromeTabs} from './chrome.js';
 
 const key=()=>randomBytes(32).toString('base64url');
 
-const bind=(server,port)=>new Promise((resolve,reject)=>{
-  server.once('error',reject);
-  server.listen(port,'127.0.0.1',()=>resolve('http://127.0.0.1:'+server.address().port));
-});
+// An OS-assigned port on Windows can be rejected by Chrome and fetch (e.g.
+// 10080). For automatic allocation choose from the dynamic/private range.
+async function bind(server,port){
+  for(let i=0;;i++){
+    try{
+      await new Promise((resolve,reject)=>{
+        const done=()=>{server.off('error',fail);resolve()};
+        const fail=error=>{server.off('listening',done);reject(error)};
+        server.once('error',fail);
+        server.listen(port===0?randomInt(49152,65536):port,'127.0.0.1',done);
+      });
+      return 'http://127.0.0.1:'+server.address().port;
+    }catch(error){
+      if(port!==0||i>=9||!['EACCES','EADDRINUSE'].includes(error.code))throw error;
+    }
+  }
+}
 function reply(res,body,status=200,type='application/json'){
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8'});
   res.end(type==='application/json'?JSON.stringify(body):body);
@@ -43,7 +57,10 @@ function send(s,p){
   if(s.bufferedAmount>4*1024*1024){s.terminate();return}
   s.send(JSON.stringify(p));
 }
-export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient}={}){
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient,mcp=false}={}){
+  if(mcp)check(mode==='manual'&&portalOrigin&&new URL(portalOrigin).protocol==='https:'&&!new URL(portalOrigin).port,
+    'MCP requires an HTTPS participant origin on port 443');
+  const createParticipants=mcp?(await import('./mcp.js')).createParticipants:null;
   if(portalOrigin){
     const origin=new URL(portalOrigin);
     check(mode==='manual'&&origin.protocol==='https:'&&origin.origin===portalOrigin&&Number.isInteger(portalPort)&&portalPort>0,
@@ -54,9 +71,10 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const workers=new Map(),screens=new Set(),drafts=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:32768});
   const broadcast=msg=>{for(const s of screens)send(s,msg)};
   const seats=new Map();
-  const presence=()=>running&&broadcast({type:'presence',connected:[...workers.keys(),...bridges.connected()],seats:[...seats.keys()],
+  const presence=()=>running&&broadcast({type:'presence',connected:[...workers.keys(),...bridges.connected(),...(participants?.connected()??[])],seats:[...seats.keys()],
     enabled:[...room.enabled],team:room.members(),bridges:bridges.describe(),endpoints:Object.keys(connectors).filter(id=>connectors[id]?.url)});
   const chrome=chromeTabs(presence);
+  const participants=mcp?createParticipants(room,presence):null;
   const bridges=createBridges(room,{changed:presence,open:(id,driver,closed)=>driver==='chrome'?
     chrome.open(id,url,closed):clientFactory(room.id,id,driver,connectors[id],closed)});
   function revoke(id){
@@ -81,6 +99,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   };
   let running=true,scheduled=false;
   room.notify=events=>{
+    participants?.notify();
     for(const event of events){
       if(event.type==='team')presence();
       if(event.type==='account'){
@@ -105,6 +124,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   };
   const portal=http.createServer(async(req,res)=>{
     try{
+      if(req.url==='/mcp'&&participants)return await participants.handle(req,res,portalURL,body);
       guard(req,res,portalURL);
       if(req.method==='GET')return serve(res,req.url.replace(/^\/(?=\?|$)/,'/task.html'),['/task.html','/task.js','/seat.html','/seat.js','/relay.js','/accounts.js','/lang.js','/chat.css']);
       const data=await body(req), j=room.ticket(bearer(req));
@@ -113,21 +133,28 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       check(req.url==='/reply'&&['progress','finish'].includes(data.op));
       room.command(j.target,{...data,job:j.id},'ticket');
       reply(res,{ok:true});
-    }catch{reply(res,{error:'회신할 수 없습니다. 링크 만료·취소·입력 내용을 확인하세요.'},400)}
+    }catch{if(!res.headersSent)reply(res,{error:'회신할 수 없습니다. 링크 만료·취소·입력 내용을 확인하세요.'},400)}
   });
   const server=http.createServer(async(req,res)=>{
     try{
       guard(req,res,url);
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
-        if(req.url==='/health')return reply(res,{ok:true,version:'0.6.0',mode,connected:workers.size+bridges.connected().length});
+        if(req.url==='/health')return reply(res,{ok:true,version:agentChatPackage.version,mode,connected:workers.size+bridges.connected().length});
         return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){
+        if(req.url==='/mcp-seats'&&participants){
+          const {agent,action}=data;
+          check(room.has(agent)&&!keys[agent]&&!seats.has(agent)&&!bridges.has(agent));
+          if(action==='revoke'){participants.revoke(agent);return reply(res,{ok:true})}
+          check(action==='issue');
+          return reply(res,{url:portalURL+'/mcp',...participants.issue(agent)});
+        }
         if(req.url==='/bridge'){
           const {agent,action,driver}=data;
-          check(mode==='manual'&&room.has(agent)&&!keys[agent]&&!seats.has(agent));
+          check(mode==='manual'&&room.has(agent)&&!keys[agent]&&!seats.has(agent)&&!participants?.has(agent));
           if(action==='connect'){
             check(['app','endpoint','chrome'].includes(driver));
             const invitation=await bridges.connect(agent,driver);
@@ -145,7 +172,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
         }
         if(req.url==='/seat'){
           const id=data.agent;
-          check(mode==='manual'&&room.has(id)&&!keys[id]&&!bridges.has(id));
+          check(mode==='manual'&&room.has(id)&&!keys[id]&&!bridges.has(id)&&!participants?.has(id));
           if(data.revoke===true){revoke(id);return reply(res,{ok:true})}
           check(!seats.has(id)&&!room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id));
           const token=key(),expires=Date.now()+1800000;
@@ -252,6 +279,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     });
   });
   const timer=setInterval(()=>{
+    participants?.tick();
     room.tick();
     for(const [id,x] of seats)if(x.expires<=Date.now())revoke(id);
   },250);
@@ -262,6 +290,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     if(!running)return;
     running=false;
     clearInterval(timer);clearInterval(ping);
+    participants?.close();
     for(const s of [...wss.clients,...chrome.sockets.clients])s.terminate();
     wss.close();chrome.sockets.close();
     await bridges.close();

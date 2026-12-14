@@ -8,6 +8,8 @@ Agent Chat source is distributed under [Apache-2.0](LICENSE). Dependencies retai
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | Offline QR rendering | MIT |
 | [playwright-core](https://github.com/microsoft/playwright) | Dedicated browser connections and browser tests | Apache-2.0 |
 | [jsQR](https://github.com/cozmo/jsQR) | QR decoding in tests | Apache-2.0 |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Experimental Streamable HTTP transport and client | MIT |
+| [Zod](https://github.com/colinhacks/zod) | Experimental MCP input validation | MIT |
 
 ## QR Code Generator for JavaScript
 

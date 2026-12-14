@@ -15,7 +15,7 @@ const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
   let body=doc;
-  if(/^(README|PROTOCOL)(\.ko)?\.md$/.test(path)){
+  if(/^(README|PROTOCOL|MCP-SPIKE)(\.ko)?\.md$/.test(path)){
     const base=path.split('.')[0];
     const switchLine=ko?'[English]('+base+'.md) | **한국어**':'**English** | [한국어]('+base+'.ko.md)';
     const lines=doc.split(/\r?\n/);
@@ -69,7 +69,7 @@ for(const lang of ['en','ko']){
   assert.deepEqual(readdirSync('preview/'+lang).sort(),[...shots,'duet.png'].sort());
 }
 assert.equal(hashes.size,(shots.length+1)*2);
-for(const master of ['README','PROTOCOL']){
+for(const master of ['README','PROTOCOL','MCP-SPIKE']){
   const sections=path=>read(path).match(/^## /gm)?.length;
   assert.equal(sections(master+'.md'),sections(master+'.ko.md'));
 }

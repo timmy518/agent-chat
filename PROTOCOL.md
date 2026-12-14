@@ -1,4 +1,4 @@
-# Agent Chat 0.6.0 · Local adapter protocol
+# Agent Chat 0.7.0 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
