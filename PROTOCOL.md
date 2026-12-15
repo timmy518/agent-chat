@@ -1,4 +1,4 @@
-# Agent Chat 0.7.2 · Local adapter protocol
+# Agent Chat 0.7.3 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -23,6 +23,22 @@ The hub identifies the sender by the authenticated connection. Participants rece
 Use [MCP setup and tool contracts](MCP-SPIKE.md) for `--mcp-local` and `--mcp`. Both enable MCP-only seats `mcp`, `mcp2`, `dot` and `dot2`. Add numbered seats up to 99. In tool arguments use `dot` for the first seat and `dot2` for the second. Chat accepts `@dot1` and `@ChatGPT Dot` as aliases for `@dot`. Existing service seats accept one delivery method at a time. The owner issues and revokes access on `/mcp-seats`. Keep that route, the local stdio relay and `/mcp-reminder` private.
 
 With `--dot-web`, the owner posts `{"action":"issue-dot","agent":"dot"}` to `/mcp-seats` to obtain a participant URL, a one-time code and expiry. The page uses the dedicated `/dot/socket` channel on the participant origin. It carries newline-delimited MCP JSON-RPC for this client only. Each socket claims one browser code. Stdio and HTTPS connector codes are separate. Loss of the socket revokes the seat. See [Dot browser access](MCP-SPIKE.md#dot-browser-access).
+
+## Task tool access
+
+Enable `--agent-tools` with MCP. Only the owner can POST JSON to `/workspace-tools` on the loopback owner port. Never proxy this route to participants. Include `agent` and `action` on every request. Use [Services and browser](MCP-SPIKE.md#services-and-browser) for setup.
+
+| Owner action | Request and result |
+| --- | --- |
+| `status` | Returns connections, browser, eligible jobs and the active grant for this seat. Connection IDs are opaque. |
+| `connect`, `disconnect` | Set `service` to `notion`, `gmail` or `naver`. For connection supply a token as `key` or the client `id` and `key`. For Gmail, open the returned `authorize` link on this PC. |
+| `open`, `go`, `preview`, `click`, `scroll`, `close` | Open a public HTTPS `url` with optional `visible`. Preview returns a JPEG as base64. Before sharing, the owner may navigate, click at `x,y` or scroll by `direction`. |
+| `grant`, `revoke` | Use the exact `job` ID. For a grant include `sources`, a `connections` map of source names to the selected connection IDs from status, and the current `origin` for the browser. Reconnecting a service invalidates the previous selection. |
+| `approve`, `deny` | Use the exact `id` of the pending action. The owner event `tool-state` lists seats awaiting review. Reload status before acting. |
+
+The client checks `job.resources` after `agentchat_inbox` or `agentchat_wait`. Only the active MCP job can use tools. Pass its UUID as `job_id`. For `agentchat_search` supply a service and a query up to 300 characters. Pass a returned `ref` to `agentchat_read` with the same service and job. NAVER results contain a URL and a description and have no read reference.
+
+For `agentchat_browser`, use `read`, `up` or `down` to get visible text and new controls. Use `open` with an absolute same-origin HTTPS URL in `value`. For `click`, `fill` or `enter` supply a current control `ref`. Only `fill` takes a field value. Values are limited to 300 characters. A pending response means the owner must decide. Use `status` to check the decision. On `unconfirmed`, inspect the page before attempting another action. Never replay a write automatically.
 
 ## WebSocket
 

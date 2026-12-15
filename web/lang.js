@@ -2,6 +2,9 @@
 import {serviceOf,services} from './accounts.js';
 export const en=typeof location!=='undefined'&&new URLSearchParams(location.search).get('lang')==='en';
 const words=Object.freeze({
+  "서비스와 브라우저":"Services and browser",
+  "앱·브라우저":"Apps & browser",
+  "조작 승인":"Review action",
   "Dot 열기 ↗":"Open Dot ↗",
   "수신함 확인 문구 복사":"Copy inbox prompt",
   "Dot · 이 PC의 브라우저":"Dot · Local browser",

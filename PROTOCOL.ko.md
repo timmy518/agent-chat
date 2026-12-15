@@ -1,4 +1,4 @@
-# Agent Chat 0.7.2 · 로컬 어댑터 계약
+# Agent Chat 0.7.3 · 로컬 어댑터 계약
 
 [English](PROTOCOL.md) | **한국어**
 
@@ -17,6 +17,22 @@
 `--mcp-local`과 `--mcp`는 [MCP 설정과 도구 규약](MCP-SPIKE.ko.md)을 따른다. 두 옵션 모두 MCP 전용 자리 `mcp`, `mcp2`, `dot`, `dot2`를 추가하며 99번까지 늘릴 수 있다. 도구 인수에는 1번은 `dot`, 2번은 `dot2`를 쓴다. 채팅에서는 `@dot1`, `@지피티닷`, `@ChatGPT Dot`도 `@dot`으로 인식한다. 기존 서비스 자리는 한 번에 한 가지 방식으로 연결한다. 관리자는 `/mcp-seats`에서 권한을 발급하고 회수한다. 이 경로와 로컬 stdio 중계 경로, `/mcp-reminder`는 외부에 공개하지 않는다.
 
 관리자는 `--dot-web`을 켠 뒤 `/mcp-seats`로 `{"action":"issue-dot","agent":"dot"}`을 POST해 주소, 일회용 코드와 만료 시각을 받는다. 참가 화면은 참여 포트의 전용 `/dot/socket`에서 줄바꿈으로 구분한 MCP JSON-RPC를 주고받는다. 소켓 하나에 브라우저용 코드 하나만 연결한다. stdio와 HTTPS 커넥터의 코드는 따로 발급한다. 소켓이 끊기면 권한을 회수한다. [Dot 브라우저 연결](MCP-SPIKE.ko.md#dot-브라우저-연결)을 참고한다.
+
+## 작업별 도구 권한
+
+MCP와 함께 `--agent-tools`를 켠다. 관리자 전용 루프백 포트의 `/workspace-tools`에 관리자 인증으로 JSON을 POST한다. 이 경로는 외부에 공개하지 않는다. 모든 요청에 `agent`와 `action`을 포함한다. 설정은 [서비스와 내부 브라우저](MCP-SPIKE.ko.md#서비스와-내부-브라우저)를 참고한다.
+
+| 관리자 동작 | 요청과 결과 |
+| --- | --- |
+| `status` | 연결 목록, 이 자리의 브라우저, 허용할 수 있는 작업과 현재 권한을 반환한다. 연결 ID는 서버가 발급한다. |
+| `connect`, `disconnect` | `service`는 `notion`, `gmail`, `naver` 중 하나다. 연결할 때는 `key`에 토큰을 넣거나 클라이언트의 `id`와 `key`를 전달한다. Gmail은 반환된 `authorize` 링크를 이 PC에서 연다. |
+| `open`, `go`, `preview`, `click`, `scroll`, `close` | 공개 HTTPS `url`과 선택 사항인 `visible`로 연다. 미리보기는 JPEG를 base64로 반환한다. 공유 전에는 관리자가 주소 이동, `x,y` 좌표 클릭과 `direction` 스크롤을 쓸 수 있다. |
+| `grant`, `revoke` | 대상 `job` ID를 전달한다. 허용 시 `sources` 목록, 항목별로 상태 응답에서 선택한 연결 ID를 담은 `connections`, 브라우저의 현재 `origin`을 함께 보낸다. 서비스를 다시 연결하면 이전 선택은 효력을 잃는다. |
+| `approve`, `deny` | 대기 중인 조작 요청의 `id`를 사용한다. 관리자용 `tool-state` 이벤트는 검토를 기다리는 참여 계정 목록을 제공한다. 최신 상태를 확인한 뒤 결정한다. |
+
+앱은 `agentchat_inbox`나 `agentchat_wait`로 받은 `job.resources`를 확인한다. 진행 중인 MCP 작업의 UUID를 `job_id`로 넣어야 도구를 쓸 수 있다. `agentchat_search`에는 서비스와 최대 300자의 검색어를 보낸다. 반환된 `ref`를 같은 작업과 서비스의 `agentchat_read`에 넣는다. 네이버 검색 결과는 주소와 요약을 포함하며 본문 참조는 없다.
+
+`agentchat_browser`에서 `read`, `up`, `down`은 보이는 글과 새 조작 항목을 반환한다. `open`은 같은 출처의 HTTPS 절대 주소를 `value`로 받는다. `click`, `fill`, `enter`는 현재 항목의 `ref`가 필요하다. 입력할 글은 `fill`에만 전달한다. `value`는 최대 300자다. `pending`은 관리자 확인 대기 상태다. `status`로 결정을 확인하고 `unconfirmed`라면 먼저 화면을 확인한다. 변경 요청은 자동 재시도하지 않는다.
 
 ## WebSocket
 

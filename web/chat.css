@@ -196,6 +196,48 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
 .member strong{color:var(--bright)}
 .member small{padding:0 4px}
 .member .chromeTab,.chromeSetup strong{color:var(--accent)}
+#appsBtn.reviewNow{color:var(--warn);border-color:var(--warn)}
+dialog:has(.workbench){width:min(810px,calc(100% - 20px))}
+.workbench .bar{flex-wrap:wrap;gap:8px}
+#detail .benchHead select{margin:0;width:auto;max-width:50%;color:var(--bright)}
+.benchTabs{display:flex;gap:18px;border-bottom:1px solid var(--line2);margin:12px 0}
+.benchTabs button{border:0;border-bottom:2px solid transparent;padding:8px 2px;background:none;color:var(--muted)}
+.benchTabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:bold}
+.workbench .linked,.benchStatus{color:var(--accent)}
+.benchStatus.warn,.actionReview strong{color:var(--warn)}
+.benchStatus:empty{display:none}
+.sourceCard,.actionReview,.sourceChoice{padding:14px;background:var(--bg);border:1px solid var(--line);margin:9px 0;border-radius:6px}
+.sourceMark{display:grid;place-items:center;width:32px;height:32px;font:bold 20px system-ui;border-radius:7px}
+.sourceMark.notion{background:#fff;color:#111;font-family:Georgia,serif}
+.sourceMark.gmail{background:#3d2122;color:#ffa6a0}
+.sourceMark.naver{background:#093621;color:#4fe698}
+.sourceTitle{flex:1 1 120px}
+.sourceTitle small,.sourceChoice small{display:block}
+.sourceTitle strong,.sourceChoice strong,.benchHead strong{color:var(--bright)}
+#detail .workbench .serviceForm{margin:12px 0 0;border:0;border-top:1px solid var(--line);padding:8px 0 0}
+.serviceForm input{width:100%;margin:5px 0;padding:8px}
+.workbench button,.workbench input,.workbench select{padding:6px 10px}
+.benchAddress input{flex:1 1 150px}
+.benchSites,.benchControls{margin:10px 0}
+.benchSites button,.benchControls button{font-size:12px;background:var(--panel2)}
+#browserFrame{display:block;width:100%;height:auto;background:var(--bg);outline:1px solid var(--line2);margin:10px 0}
+#browserFrame.interactive{cursor:pointer}
+.actionReview{border-color:#775d22}
+.actionReview p{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.benchChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:10px;margin:12px 0}
+.sourceChoice{margin:0;flex-wrap:wrap;cursor:pointer}
+.sourceChoice small{flex-basis:100%;padding-left:21px;overflow-wrap:anywhere}
+.sourceChoice:has(:checked){background:var(--sel);border-color:var(--accent)}
+.sourceChoice:has(:disabled){opacity:.6;cursor:default}
+@container (max-width:480px){
+ .workbench .bar{gap:6px}
+ .workbench .benchTabs{gap:10px;justify-content:space-between}
+ .workbench :is(button,select,input){font-size:12px;padding:6px}
+ .sourceCard,.sourceChoice{padding:10px}
+ .sourceMark{display:none}
+ .sourceTitle{flex-basis:105px}
+ .choices:has(#appsBtn:not([hidden])){flex-wrap:wrap}
+}
 .mcpButton,.mcpSetup>.bar strong{color:#8ecbff}
 .mcpSetup .bar{flex-wrap:wrap}
 .mcpSetup>.bar{margin:0 0 12px}
@@ -225,6 +267,19 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
 .single hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .single #request,.single #returns p{white-space:pre-wrap}
 .single #status{color:var(--accent)}
+.dotPage #resources{margin:12px 0;padding:10px;border:1px solid var(--line2);background:var(--panel)}
+.dotPage:has(#resources[open]) #desk section{margin:11px 0}
+.dotPage:has(#resources[open]) #status{margin:4px 0}
+.dotPage:has(#resources[open]) #request{padding:8px}
+.dotPage:has(#resources[open]) h2{margin:0 0 6px}
+.dotPage #resources summary{color:var(--accent)}
+.dotPage #resources form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:8px;padding:10px;border:0;background:var(--bg)}
+.dotPage #resources form label{flex:1 1 155px;margin:0;min-width:0}
+.dotPage #resources form :is(select,input){height:38px;margin:4px 0 0}
+.dotPage #resources form button{margin:0;min-height:38px}
+.dotPage #webTools{margin-top:10px}
+.dotPage #matches button{margin-left:8px}
+.dotPage #dataOutput:not(:empty){white-space:pre-wrap;max-height:240px;margin:8px 0;overflow:auto;background:var(--bg);padding:10px}
 .dotPage main{max-width:700px;padding-top:16px}
 .dotPage h1{font-size:20px}
 .dotPage h2{font-size:15px;color:var(--bright);margin-bottom:10px}

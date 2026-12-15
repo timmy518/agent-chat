@@ -15,7 +15,7 @@ async function check(lang){
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const portalPort=server.address().port;
   await new Promise(resolve=>server.close(resolve));
-  const app=await launch({mcpLocal:true,mcp:true,portalOrigin:'https://mcp.example.test',portalPort});
+  const app=await launch({mcpLocal:true,mcp:true,agentTools:true,portalOrigin:'https://mcp.example.test',portalPort});
   const ctx=await browser.newContext({viewport:{width:1366,height:860}});
   ctx.setDefaultTimeout(5900);
   ctx.on('weberror',e=>errors.push(e.error().message));

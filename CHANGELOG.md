@@ -1,5 +1,12 @@
 # Agent Chat
 
+## 0.7.3
+
+- Connect Notion, Gmail and NAVER Search for read-only use. Keep service credentials in memory and bind access to one task on one seat.
+- Add a temporary Chrome session per seat. The owner can preview the site and review requests to navigate, click, fill and press Enter.
+- Expose the same task tools to Dot and to MCP clients with `--agent-tools`. Chat-MCP.cmd and the start:mcp script include this option.
+- Add bilingual walkthroughs and tests for OAuth, result references, browser isolation, approvals, cancellation and disconnects.
+
 ## 0.7.2
 
 - Add ChatGPT Dot seats, numbered mentions and the existing six MCP tools for local and remote connectors.

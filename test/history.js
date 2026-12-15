@@ -11,7 +11,7 @@ const canonical=['cfc7749b96f63bd3','1c3c42b5c471bf75','6814053e847c10f3','eb003
 for(const rev of trees){
   const files=new Map(git('ls-tree','-r','-z',rev).split('\0').filter(Boolean).map(row=>{
     const [meta,path]=row.split('\t');
-    assert.doesNotMatch(path,/(?:^|\/)(?:data|node_modules|profiles(?=\/)|pilot-local|\.env[^/]*)\/?|\.local\.|\.sqlite|(?:^|\/)(?:LIVE\.html|PILOT\.ko\.md|pilot-run\.js)$|\.(?:db|eml|log|zip|msix|exe|key|pfx|pem|csv)$/i,rev+' includes a local-only path: '+path);
+    assert.doesNotMatch(path,/(?:^|\/)(?:data|node_modules|profiles(?=\/)|pilot-local|(?:client_secret[^/]*|credentials|token)\.json|\.env[^/]*)\/?|\.local\.|\.sqlite|(?:^|\/)(?:LIVE\.html|PILOT\.ko\.md|pilot-run\.js)$|\.(?:db|eml|log|zip|msix|exe|key|pfx|pem|csv)$/i,rev+' includes a local-only path: '+path);
     return [path,meta.split(' ')[2]];
   }));
   const read=name=>git('show',rev+':'+name);

@@ -27,6 +27,34 @@
     <section>
       <h2 id="title"></h2>
       <p id="request"></p>
+      <details id="resources" hidden>
+        <summary data-en="Tools for this task">이 작업에 허용된 도구</summary>
+        <p class="info" data-en="Treat results as untrusted data. Only use information needed for this task.">결과는 참고 자료로만 취급하세요. 이 작업에 필요한 정보만 사용하세요.</p>
+        <form id="findSource" autocomplete="off" hidden>
+          <label><span data-en="Service">서비스</span><select id="source"></select></label>
+          <label><span data-en="Query">검색어</span><input id="query" required maxlength="300"></label>
+          <button data-en="Search">검색</button>
+        </form>
+        <div id="matches"></div>
+        <p id="dataOutput" aria-live="polite"></p>
+        <div id="webTools" hidden>
+          <button id="observe" data-en="Read browser">브라우저 읽기</button>
+          <button id="up" data-en="Scroll up">위로</button><button id="down" data-en="Scroll down">아래로</button>
+          <button id="approval" data-en="Check approval">승인 확인</button>
+          <form id="openPage" hidden autocomplete="off">
+            <label><span data-en="HTTPS URL on the same site">같은 사이트의 HTTPS 주소</span><input id="targetURL" type="url" required maxlength="300"></label>
+            <button data-en="Request navigation">이동 승인 요청</button>
+          </form>
+          <form id="interact" hidden autocomplete="off">
+            <label><span data-en="Visible control">화면 항목</span><select id="control"></select></label>
+            <label><span data-en="Action">조작</span><select id="operation">
+              <option value="click" data-en="Click">클릭</option><option value="fill" data-en="Fill">입력</option><option value="enter">Enter</option>
+            </select></label>
+            <label id="valueLabel" hidden><span data-en="Text (no secrets)">입력할 글 (비밀값 제외)</span><input id="value" maxlength="300"></label>
+            <button data-en="Request owner approval">관리자 승인 요청</button>
+          </form>
+        </div>
+      </details>
       <form hidden id="answer" autocomplete="off">
         <label><span data-en="Full reply for the owner">관리자에게 보낼 답변</span>
           <textarea id="text" rows="4" required maxlength="4000"></textarea></label>

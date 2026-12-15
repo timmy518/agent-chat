@@ -1,4 +1,4 @@
-// This page is a participant-only client for the same six MCP tools as stdio.
+// This page is a participant-only client for the same MCP tools as stdio.
 // It keeps one socket and no persistent credentials. Never replay a write.
 const $=id=>document.getElementById(id);
 const en=new URLSearchParams(location.search).get('lang')==='en';
@@ -12,7 +12,7 @@ const pending=new Map();
 function reset(){
   ws?.close();ws=null;
   for(const entry of pending.values())entry.reject(Error('closed'));
-  pending.clear();cursor=0;job=null;agent='';
+  pending.clear();cursor=0;job=null;agent='';resetTools();
   $('join').hidden=false;$('desk').hidden=$('leave').hidden=true;
   for(const form of document.forms)form.reset();
   for(const id of ['returns','request','title','expiry','next','to'])$(id).replaceChildren();
@@ -88,7 +88,81 @@ function updatePeers(peers){
   if($('handoff').hidden)$('next').value='';
   chooseNext();
 }
+function resetTools(){
+  $('resources').hidden=true;$('resources').open=false;
+  for(const id of ['matches','control','source','dataOutput'])$(id).replaceChildren();
+  $('openPage').reset();$('openPage').hidden=true;
+  $('findSource').reset();$('interact').reset();$('interact').hidden=$('valueLabel').hidden=true;
+}
+function showTools(task){
+  resetTools();
+  const allowed=task?.resources??[];
+  if(!allowed.length)return;
+  $('resources').hidden=false;$('resources').open=true;
+  const names={notion:'Notion',gmail:'Gmail',naver:L('네이버 검색','NAVER Search')};
+  for(const id of allowed)if(names[id])$('source').add(new Option(names[id],id));
+  $('findSource').hidden=!$('source').options.length;
+  $('webTools').hidden=!allowed.includes('browser');
+}
+action('findSource',async()=>{
+  const service=$('source').value;
+  $('matches').replaceChildren();$('dataOutput').textContent='';
+  $('openPage').hidden=$('interact').hidden=true;
+  const {results}=await call('search',{job_id:job.job_id,service,query:$('query').value});
+  if(!results.length)$('dataOutput').textContent=L('검색 결과가 없습니다.','No results.');
+  for(const item of results){
+    const row=document.createElement('p');
+    row.textContent=[item.title,item.detail,item.url].filter(Boolean).join(' · ');
+    if(item.ref){
+      const b=document.createElement('button');b.type='button';b.textContent=L('본문 읽기','Read text');
+      b.onclick=async()=>{
+        if(busy)return;
+        lock(true);
+        try{
+          const data=await call('read',{job_id:job.job_id,service,ref:item.ref});
+          $('dataOutput').textContent=data.text+(data.partial?L('\n일부 본문만 표시됩니다.','\nPartial text.'):'');
+        }catch{status(L('권한과 작업을 확인하세요.','Check the grant and task.'))}finally{lock(false)}
+      };
+      row.append(b);
+    }
+    $('matches').append(row);
+  }
+},true);
+function updateOperation(){
+  const field=$('control').selectedOptions[0]?.dataset.kind==='field';
+  for(const o of $('operation').options)o.disabled=!field&&o.value!=='click';
+  if(!field)$('operation').value='click';
+  $('valueLabel').hidden=$('operation').value!=='fill';
+}
+$('control').onchange=$('operation').onchange=updateOperation;
+async function browserTool(action,args={}){
+  const data=await call('browser',{job_id:job.job_id,action,...args});
+  if(data.state){
+    const labels={pending:L('관리자 승인 대기','Awaiting approval'),approved:L('승인됨 · 다시 읽어 주세요.','Approved. Read the page again.'),
+      denied:L('거절됨','Denied'),expired:L('만료됨','Expired'),unconfirmed:L('결과를 확인하세요.','Check the result.'),idle:L('요청 없음','No request'),running:L('처리 중','Running')};
+    $('dataOutput').textContent=labels[data.state]||data.state;return;
+  }
+  $('matches').replaceChildren();$('openPage').reset();
+  $('openPage').hidden=false;$('targetURL').placeholder=data.origin+'/';
+  $('dataOutput').textContent=[data.origin,data.title,data.text].join('\n');
+  $('control').replaceChildren();$('interact').reset();
+  for(const item of data.controls){
+    const option=new Option(item.label||L('입력란','Field'),item.ref);option.dataset.kind=item.kind;
+    $('control').add(option);
+  }
+  $('interact').hidden=!data.controls.length;updateOperation();
+}
+for(const [id,op] of [['observe','read'],['up','up'],['down','down'],['approval','status']])action(id,()=>browserTool(op));
+action('openPage',async()=>{
+  await browserTool('open',{value:$('targetURL').value});$('openPage').hidden=$('interact').hidden=true;
+},true);
+action('interact',async()=>{
+  const op=$('operation').value;
+  await browserTool(op,{ref:$('control').value,...(op==='fill'?{value:$('value').value}:{})});
+  $('openPage').hidden=$('interact').hidden=true;$('value').value='';
+},true);
 function show(task){
+  showTools(task);
   if(task?.job_id!==job?.job_id)$('answer').reset();
   job=task;$('answer').hidden=!job;$('wait').hidden=!!job;
   $('sharing').hidden=!job||(job.replyTo??job.from)==='user';

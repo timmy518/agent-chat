@@ -1,4 +1,4 @@
-# Agent Chat 0.7.2
+# Agent Chat 0.7.3
 
 **English** | [한국어](README.ko.md)
 
@@ -72,6 +72,32 @@ Local MCP works without public access. Remote connectors such as Claude Duet req
 The page shows one assigned task and summaries shared with this seat. The owner sees the full answer. Only an explicit summary goes back to a requesting peer. Closing or reloading the tab ends access. Behavior with a live Dot account and idle wake-up remain unverified.
 
 ![Dot receiving a question from Muse with separate fields for the owner reply and shared summary](preview/en/dot-inbox.png)
+
+## Connect services and use the browser
+
+Open **Chat-MCP.cmd → Apps & browser** and choose a seat. You can also use **Tools → Services and browser**. Connect a service once per workspace session, then grant access to a specific task.
+
+| Service | What you need | What the participant can do |
+| --- | --- | --- |
+| Notion | Internal connection token with read access to selected pages | Search titles and read page text |
+| Gmail | Desktop OAuth JSON with Gmail API enabled and Google consent | Search messages and read their text |
+| NAVER Search | Search API client ID and client secret | Find web page titles, descriptions and URLs |
+
+![Owner view with Notion, Gmail and NAVER Search connected](preview/en/services.png)
+
+Open a public HTTPS address in **Browser** to start a temporary Chrome session for this seat. For NAVER Mail or another site that requires sign-in, select **Also show a Chrome window for sign-in** before opening the site. Sign in directly in that window. The browser works without the API credentials above.
+
+![Viewing a presentation schedule in the browser](preview/en/browser.png)
+
+1. Send a request such as `@dot Check the event schedule and briefing notes` to a seat connected through MCP or Dot.
+2. Under **Task access → Allow for this task only**, choose the request and select only the sources it needs. Choose **Grant access**. The participant may receive email and document text from each selected account.
+3. In the participant app, choose **Check inbox** again. Dot can use **Tools for this task** to search, read results and scroll through the browser. Review each request to navigate within the site, click, fill a field or press Enter.
+
+![Granting access to selected sources for a single task](preview/en/permissions.png)
+
+![Dot reading the schedule and preparing a browser action request](preview/en/dot-tools.png)
+
+Access ends with the task. Choose **End session** to discard the browser sign-in as well. Service credentials are cleared on server shutdown. See [connection steps and limits](MCP-SPIKE.md#services-and-browser).
 
 ## Autonomous collaboration
 

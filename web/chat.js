@@ -2,6 +2,7 @@ import {template,studio} from './studio.js';
 import {T,en,localRoster,translateStatic,localLink} from './lang.js';
 import {draft,readReply,emailDraft} from './relay.js';
 import {services,serviceOf,mcpOnly} from './accounts.js';
+import {workbench} from './workbench.js';
 import {mcpPanel} from './mcp-panel.js';
 const states={queued:T('전달 대기'),working:T('응답 대기'),offered:T('수신 확인 중'),review:T('승인 대기'),uncertain:T('결과 확인 필요'),done:T('완료'),expired:T('기한 만료'),cancelled:T('중지됨')};
 const finished=['done','expired','cancelled'];
@@ -88,6 +89,21 @@ class AgentChat extends HTMLElement {
       if(!res.ok)throw Error(T('요청을 처리할 수 없습니다.'));
       return res.json();
     }
+    let approvals=[];
+    function updateTools(list){
+      approvals=list;
+      $('#appsBtn').classList.toggle('reviewNow',!!list.length);
+      $('#appsBtn').textContent=list.length?T('조작 승인')+' · '+list.length:T('앱·브라우저');
+      $('#workbench')?.sync();
+    }
+    $('#appsMenu').onclick=$('#appsBtn').onclick=()=>{
+      if(!ready||!mcpConfig?.agentTools)return;
+      $('#workbench')?.dispose();$('#mcpPairing')?.dispose();delete dialog.dataset.job;
+      $('#title').textContent=T('서비스와 브라우저');
+      const initial=approvals[0]||ui.targets.find(id=>mcpEntries[id]?.joined)||names.find(id=>mcpEntries[id]?.joined)||ui.targets[0]||'dot';
+      workbench({el,button,box:$('#detail'),dialog,local,initial,review:!!approvals.length,
+        names:Object.fromEntries(names.map(id=>[id,labels[id]])),accounts:()=>{$('#workbench')?.dispose();$('#grant').click()}});
+    };
     function probe(to){
       send('probe',{to,lang:en?'en':'ko'},({root})=>{dialog.close();ui.setFocus(root);note(T('번호와 계산값을 대조합니다. 앱 신원은 해당 계정 화면에서 별도로 확인하세요.'))});
     }
@@ -173,7 +189,7 @@ class AgentChat extends HTMLElement {
       box.replaceChildren(sheet);issue.focus();
     }
     dialog.addEventListener('close',()=>{
-      if(!dialog.open){$('#pairing')?.remove();$('#mcpPairing')?.dispose()}
+      if(!dialog.open){$('#workbench')?.dispose();$('#pairing')?.remove();$('#mcpPairing')?.dispose()}
     });
     function openMcp(agent){
       $('#title').textContent=T('MCP 연결');
@@ -539,11 +555,14 @@ class AgentChat extends HTMLElement {
             if(room&&room!==m.room){last=0;events=[];jobs.clear();pending.clear();focus='';dialog.close()}
             mcpConfig=m.mcpConfig;directory(m.roster);remotePortal=m.remotePortal;
             room=m.room;demo=m.mode==='demo';limit=m.limit;enabled=m.enabled;
+            $('#appsBtn').hidden=$('#appsMenu').hidden=!mcpConfig?.agentTools;
+            updateTools(m.toolApprovals??[]);
             $('#teamMenu').hidden=demo;
             $('#grant').hidden=demo;
             $('#mode').textContent=demo?T('모의 연습'):T('직접 전달');
             $('#explain').textContent=demo?T('여섯 계정의 모의 연결입니다. 답변은 연습용으로 미리 작성했습니다.'):T('외부 앱에 자동 전송하지 않습니다. 작업을 눌러 요청과 답을 옮기세요.');
             $('#budget').textContent=T('한 작업에 최대 ')+limit+T('회 호출');break;
+          case 'tool-state':updateTools(m.pending);break;
           case 'directory':directory(m.roster);people();break;
           case 'history':m.events.forEach(apply);break;
           case 'presence':
@@ -558,10 +577,10 @@ class AgentChat extends HTMLElement {
               $('#explain').textContent=enabled.length?T('연결한 참여자에게 해당 요청을 전달합니다. 참여자 이름은 앱 계정 인증을 뜻하지 않습니다.'):T('계정 · 참여 링크에서 계정별 창을 여세요. 번호를 생략하면 1번만 호출합니다.');
               if(team.length)$('#explain').textContent=T('자율 협업 중')+' · '+team.map(id=>labels[id]).join(', ');
             }
-            people();break;
+            $('#workbench')?.sync();people();break;
           case 'ready':ready=true;wait=500;$('#network').textContent=T('허브 연결됨');render(true);
             for(const {payload} of pending.values())ws.send(JSON.stringify(payload));break;
-          case 'event':apply(m.event);render();break;
+          case 'event':apply(m.event);render();if(m.event.type==='state')$('#workbench')?.sync();break;
           case 'draft':drafts.set(m.job,m.text);stream();if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<140)pane.scrollTop=pane.scrollHeight;break;
           case 'ok':
           case 'error':{
@@ -577,6 +596,7 @@ class AgentChat extends HTMLElement {
         }
       };
       ws.onclose=e=>{
+        if($('#workbench')){$('#workbench').dispose();dialog.close()}
         if($('#mcpPairing')){$('#mcpPairing').dispose();dialog.close()}
         ready=false;online=[];drafts.clear();stream();$('#network').textContent=T('연결 끊김');
         if(e.code===1008){note(T('실행 창에서 새 관리 주소를 열어 주세요.'));return}

@@ -64,7 +64,8 @@ function send(s,p){
   if(s.bufferedAmount>4*1024*1024){s.terminate();return}
   s.send(JSON.stringify(p));
 }
-export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient,mcp=false,mcpLocal=false,dotWeb=false}={}){
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient,mcp=false,mcpLocal=false,dotWeb=false,agentTools=false,toolOptions={}}={}){
+  if(agentTools)check((mcpLocal||mcp)&&mode==='manual','Agent tools require an MCP workspace');
   if(dotWeb)check(portalOrigin?mcp:mcpLocal,'Dot browser access requires local MCP or an HTTPS MCP portal');
   if(mcpLocal)check(mode==='manual','Local MCP is unavailable in demo mode');
   if(mcp)check(mode==='manual'&&portalOrigin&&new URL(portalOrigin).protocol==='https:'&&!new URL(portalOrigin).port,
@@ -83,7 +84,11 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const presence=()=>running&&broadcast({type:'presence',connected:[...workers.keys(),...bridges.connected(),...(participants?.connected()??[])],seats:[...seats.keys()],
     enabled:[...room.enabled],team:room.members(),bridges:bridges.describe(),mcp:participants?.describe(),reminders:reminders?.describe(),endpoints:Object.keys(connectors).filter(id=>connectors[id]?.url)});
   const chrome=chromeTabs(presence);
-  const participants=createParticipants?.(room,()=>{reminders?.refresh();presence()});
+  const workspace=agentTools?(await import('./workspace.js')).createWorkspace(room,{
+    ...toolOptions,joined:id=>!!participants?.connected().includes(id),
+    notify:pending=>broadcast({type:'tool-state',pending})
+  }):null;
+  const participants=createParticipants?.(room,()=>{reminders?.refresh();presence()},{workspace});
   const reminders=mcp?createReminders(room,chrome,participants,presence):null;
   const dotSockets=dotWeb?new WebSocketServer({noServer:true,maxPayload:65536}):null;
   const localSockets=mcpLocal?new WebSocketServer({noServer:true,maxPayload:65536}):null;
@@ -111,7 +116,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   };
   let running=true,scheduled=false;
   room.notify=events=>{
-    participants?.notify();
+    workspace?.sweep();participants?.notify();
     reminders?.refresh();
     for(const event of events){
       if(event.type==='team')presence();
@@ -157,10 +162,11 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
         if(req.url==='/health')return reply(res,{ok:true,version:agentChatPackage.version,mode,connected:workers.size+bridges.connected().length+(participants?.connected().length??0)});
-        return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css','/mcp-panel.js']);
+        return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css','/mcp-panel.js','/workbench.js']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){
+        if(req.url==='/workspace-tools'&&workspace)return reply(res,await workspace.owner(data));
         if(req.url==='/mcp-reminder'&&reminders){
           check(participants.describe()[data.agent]?.expires===data.expires);
           return reply(res,await reminders.command(data.agent,data.action,url));
@@ -227,6 +233,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     portalURL=portalOrigin||portalLocal;
   }catch(e){server.close();portal.close();room.close();throw e}
   const mcpConfig=participants?{
+    agentTools:!!workspace,
     local:mcpLocal?{command:process.execPath,args:[fileURLToPath(new URL('./mcp-stdio.js',import.meta.url)),new URL(url).port]}:undefined,
     dotWeb:dotWeb?portalURL+'/dot/':undefined,
     remote:mcp?portalURL+'/mcp':undefined
@@ -278,7 +285,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
             clearTimeout(authTimer);
             if(actor==='user'){
               screens.add(s);
-              send(s,{type:'welcome',mode,roster:room.roster,remotePortal:!!portalOrigin,limit,room:room.id,enabled:[...room.enabled],mcpConfig});
+              send(s,{type:'welcome',mode,roster:room.roster,remotePortal:!!portalOrigin,limit,room:room.id,enabled:[...room.enabled],mcpConfig,toolApprovals:workspace?.pending()});
               let after=m.room===room.id&&Number.isSafeInteger(m.after)&&m.after>=0?m.after:0;
               for(;;){
                 const events=room.history(after,100);
@@ -325,7 +332,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     });
   });
   const timer=setInterval(()=>{
-    participants?.tick();
+    participants?.tick();workspace?.sweep();
     room.tick();
     for(const [id,x] of seats)if(x.expires<=Date.now())revoke(id);
   },250);
@@ -341,7 +348,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     participants?.close();
     for(const s of sockets())s.terminate();
     wss.close();dotSockets?.close();chrome.sockets.close();localSockets?.close();
-    await bridges.close();
+    await Promise.all([bridges.close(),workspace?.close()]);
     await Promise.all([server,portal].map(v=>new Promise(resolve=>{v.close(resolve);v.closeAllConnections()})));
     room.close();onStop?.();
   }

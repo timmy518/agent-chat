@@ -10,7 +10,7 @@ const shots=process.argv.includes('--shots');
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
 async function test(lang){
   const en=lang==='en',L=(ko,eng)=>en?eng:ko;
-  const app=await launch({mcpLocal:true,dotWeb:true});
+  const app=await launch({mcpLocal:true,dotWeb:true,agentTools:true});
   const {room}=app;
   const ctx=await browser.newContext({viewport:{width:1366,height:860}});
   const errors=[];

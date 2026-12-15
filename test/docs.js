@@ -10,7 +10,7 @@ assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','chrome','desktop','dot','dot-inbox','mcp','mobile','peers','review','team'].map(name=>name+'.png').sort();
+const shots=['accounts','browser','services','permissions','chrome','desktop','dot','dot-inbox','dot-tools','mcp','mobile','peers','review','team'].map(name=>name+'.png').sort();
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
@@ -40,6 +40,7 @@ for(const path of docs){
   }
   const images=[...doc.matchAll(/!\[.*?\]\((.*?)\)/g)].map(m=>m[1]);
   if(path.startsWith('README'))assert.deepEqual(images.slice().sort(),shots.map(name=>'preview/'+lang+'/'+name));
+  if(path.startsWith('MCP-SPIKE'))assert.deepEqual(images,['preview/'+lang+'/browser-approval.png']);
   for(const image of images){
     assert(image.startsWith('preview/'+lang+'/'),image+' language mismatch');
     const bytes=readFileSync(image);
@@ -66,9 +67,9 @@ for(const lang of ['en','ko']){
   assert.equal(bytes.readUInt32BE(),0x89504e47);
   assert.equal(bytes.readUInt32BE(16),452);assert.equal(bytes.readUInt32BE(20),540);
   hashes.add(createHash('sha256').update(bytes).digest('base64'));
-  assert.deepEqual(readdirSync('preview/'+lang).sort(),[...shots,'duet.png'].sort());
+  assert.deepEqual(readdirSync('preview/'+lang).sort(),[...shots,'duet.png','browser-approval.png'].sort());
 }
-assert.equal(hashes.size,(shots.length+1)*2);
+assert.equal(hashes.size,(shots.length+2)*2);
 for(const master of ['README','PROTOCOL','MCP-SPIKE']){
   const sections=path=>read(path).match(/^## /gm)?.length;
   assert.equal(sections(master+'.md'),sections(master+'.ko.md'));

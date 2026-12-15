@@ -13,7 +13,7 @@ export const template=`
  <div class="drop"><button id="toolsBtn" data-menu="tools">도구 ▾</button>
   <div class="menu right" id="tools" hidden>
    <button id="showWork">작업 현황</button><button id="showAccounts">참여 계정</button>
-   <button id="invite" hidden>계정 관리</button><button id="teamMenu" hidden>자율 협업</button><button id="lang">English</button>
+   <button id="invite" hidden>계정 관리</button><button id="appsMenu" hidden>서비스와 브라우저</button><button id="teamMenu" hidden>자율 협업</button><button id="lang">English</button>
    <button id="stop">■ 전체 멈춰</button>
   </div></div>
  <button id="grant" title="계정 · 참여 링크" aria-label="계정 · 참여 링크" hidden>⚙</button>
@@ -53,7 +53,7 @@ export const template=`
       </div></div>
     <button class="danger compact" id="stopNow" hidden>■ 전체 멈춰</button>
    </div>
-   <div class="line choices"><div id="targets"></div><button id="accountBtn">계정 관리</button><span class="spacer"></span><small id="mode">연결 중</small></div>
+   <div class="line choices"><div id="targets"></div><button id="accountBtn">계정 관리</button><button id="appsBtn" hidden>앱·브라우저</button><span class="spacer"></span><small id="mode">연결 중</small></div>
    <div class="bar delivery"><span id="delivery"></span><span class="spacer"></span><span id="stats"></span></div>
    <p id="notice" role="status"></p>
    <form id="compose">

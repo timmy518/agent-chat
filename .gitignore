@@ -6,6 +6,9 @@ profiles/
 *.db*
 *.local.*
 .env*
+client_secret*.json
+credentials.json
+token.json
 *.zip
 *.log
 *.eml
@@ -39,3 +42,8 @@ preview/*/*
 !preview/*/mcp.png
 !preview/*/dot.png
 !preview/*/dot-inbox.png
+!preview/*/dot-tools.png
+!preview/*/browser.png
+!preview/*/browser-approval.png
+!preview/*/services.png
+!preview/*/permissions.png
