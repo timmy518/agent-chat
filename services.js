@@ -1,6 +1,7 @@
 // The owner configures providers on loopback. No service token,
 // OAuth verifier or raw provider response belongs in a job or presence event.
 import {createServer} from 'node:http';
+import {bindLoopback} from './loopback.js';
 import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {check} from './core.js';
 
@@ -135,11 +136,8 @@ export function createServices({request=fetch,externalRequest=publicRequest,now=
         deny();
       }
     });
-    await new Promise((resolve,reject)=>{
-      listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);
-    });
+    redirect=(await bindLoopback(listener))+'/';
     if(!live(c)){listener.close();throw Error('Cancelled')}
-    redirect='http://127.0.0.1:'+listener.address().port+'/';
     if(registration){
       const reply=await externalRequest(registration,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
         body:JSON.stringify({client_name:'Agent Chat',redirect_uris:[redirect],token_endpoint_auth_method:clientAuth,

@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
-import {once} from 'node:events';
+import {bindLoopback} from '../loopback.js';
 import {createServer as https} from 'node:https';
 import {createServer,request} from 'node:http';
 import {getCACertificates,setDefaultCACertificates} from 'node:tls';
@@ -14,7 +14,7 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 import {launch} from '../server.js';
 
 const origin='https://mcp.example.test';
-const listen=async s=>{s.listen(0,'127.0.0.1');await once(s,'listening');return s.address().port};
+const listen=async s=>{await bindLoopback(s);return s.address().port};
 const openPort=async()=>{const s=createServer(),port=await listen(s);await new Promise(resolve=>s.close(resolve));return port};
 const command=(r,op,params)=>r.command('user',{op,id:randomUUID(),...params});
 const post=(url,token,body,extra={})=>fetch(url,{method:'POST',headers:{

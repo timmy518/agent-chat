@@ -3,7 +3,8 @@ import http from 'node:http';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {mcpOnly} from './web/accounts.js';
-import {randomBytes,randomInt} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
+import {bindLoopback} from './loopback.js';
 import {WebSocketServer} from 'ws';
 import {Room,check} from './core.js';
 import {openProfile} from './profiles.js';
@@ -18,23 +19,6 @@ const dotPages=new Map([
   ['/dot/client.js','/dot.js'],['/dot/style.css','/chat.css']
 ]);
 
-// An OS-assigned port on Windows can be rejected by Chrome and fetch (e.g.
-// 10080). For automatic allocation choose from the dynamic/private range.
-async function bind(server,port){
-  for(let i=0;;i++){
-    try{
-      await new Promise((resolve,reject)=>{
-        const done=()=>{server.off('error',fail);resolve()};
-        const fail=error=>{server.off('listening',done);reject(error)};
-        server.once('error',fail);
-        server.listen(port===0?randomInt(49152,65536):port,'127.0.0.1',done);
-      });
-      return 'http://127.0.0.1:'+server.address().port;
-    }catch(error){
-      if(port!==0||i>=9||!['EACCES','EADDRINUSE'].includes(error.code))throw error;
-    }
-  }
-}
 function reply(res,body,status=200,type='application/json'){
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8'});
   res.end(type==='application/json'?JSON.stringify(body):body);
@@ -228,8 +212,8 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   });
   let url,portalURL;
   try{
-    url=await bind(server,port);
-    const portalLocal=await bind(portal,portalPort);
+    url=await bindLoopback(server,port);
+    const portalLocal=await bindLoopback(portal,portalPort);
     portalURL=portalOrigin||portalLocal;
   }catch(e){server.close();portal.close();room.close();throw e}
   const mcpConfig=participants?{

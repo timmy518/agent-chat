@@ -2,6 +2,7 @@
 
 ## 0.7.4
 
+- Keep local OAuth callbacks on browser-compatible loopback ports even when Windows assigns ports from a lower range.
 - Connect ten native services, including Sheets, Drive, Docs, Slides, Calendar, Tasks and Contacts. Add opt-in writes for Google services and Notion.
 - Add a Streamable HTTP MCP tools client with optional OAuth discovery and registration, 15 server presets, 28 API templates and local OpenAPI JSON import.
 - Require one owner approval per write or external call. Tie operation results and references to the same connection, seat and job.

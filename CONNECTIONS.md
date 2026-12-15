@@ -54,7 +54,7 @@ Under **Official MCP servers**, select Microsoft Learn, OpenAI Docs, Notion, Fig
 
 - Choose **None** for a public server. Use **Bearer token** or the provider's supported authentication header for tokens. Keep secrets out of URLs, paths, examples and chat.
 - With OAuth, choose **Discover OAuth settings** to look up [public metadata](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization). Verify the issuer and both endpoints. A registration option appears only when supported. External registration requires selecting the option and clicking **Register and create consent link**. For an existing client, leave it unchecked and provide its client ID and other required fields. Separate scopes with spaces.
-- The client must support PKCE S256 and a loopback callback on a dynamic port. A service requiring a fixed redirect may need a provider-approved token or a different API connection. An endpoint preset cannot guarantee sign-in.
+- The client must support PKCE S256 and a loopback callback. To avoid ports blocked by browsers, Agent Chat picks an available port from 49152 to 65535 on `127.0.0.1` for each connection. A service requiring a fixed redirect may need a provider-approved token or a different API connection. An endpoint preset cannot guarantee sign-in.
 - Discovery reads up to 10 pages and 300 tools. Oversized input schemas are skipped. Responses may use JSON or SSE on a POST. Legacy SSE-only servers, local command execution, prompts, resource subscriptions and server-initiated model calls are unsupported.
 
 ## HTTPS APIs and OpenAPI

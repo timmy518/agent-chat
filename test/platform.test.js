@@ -13,7 +13,10 @@ const app={service:'app_testing',kind:'rest',label:'Public data',url:'https://ex
   routes:[{name:'change',path:'/records/{id}',method:'PATCH'}]};
 const mockReply=async(url,ok=true)=>{
   const addr=new URL(url);
-  const res=await fetch(addr.searchParams.get('redirect_uri')+'?code=test-code&state='+addr.searchParams.get('state'));
+  const callback=new URL(addr.searchParams.get('redirect_uri'));
+  assert.equal(callback.hostname,'127.0.0.1');
+  assert(+callback.port>=49152&&+callback.port<=65535);
+  const res=await fetch(callback.href+'?code=test-code&state='+addr.searchParams.get('state'));
   assert.equal(res.status,ok?200:400);
 };
 test('Each Google service has separate consent. Read-only tokens cannot write, partial consents fail',async t=>{
