@@ -1,5 +1,12 @@
 # Agent Chat
 
+## 0.7.4
+
+- Connect ten native services, including Sheets, Drive, Docs, Slides, Calendar, Tasks and Contacts. Add opt-in writes for Google services and Notion.
+- Add a Streamable HTTP MCP tools client with optional OAuth discovery and registration, 15 server presets, 28 API templates and local OpenAPI JSON import.
+- Require one owner approval per write or external call. Tie operation results and references to the same connection, seat and job.
+- Expose catalog, proposal and result tools in Dot, local stdio and remote MCP. Add bilingual setup instructions and approval screenshots.
+
 ## 0.7.3
 
 - Connect Notion, Gmail and NAVER Search for read-only use. Keep service credentials in memory and bind access to one task on one seat.

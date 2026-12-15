@@ -1,4 +1,4 @@
-# Agent Chat 0.7.3 · 로컬 어댑터 계약
+# Agent Chat 0.7.4 · 로컬 어댑터 계약
 
 [English](PROTOCOL.md) | **한국어**
 
@@ -25,12 +25,17 @@ MCP와 함께 `--agent-tools`를 켠다. 관리자 전용 루프백 포트의 `/
 | 관리자 동작 | 요청과 결과 |
 | --- | --- |
 | `status` | 연결 목록, 이 자리의 브라우저, 허용할 수 있는 작업과 현재 권한을 반환한다. 연결 ID는 서버가 발급한다. |
-| `connect`, `disconnect` | `service`는 `notion`, `gmail`, `naver` 중 하나다. 연결할 때는 `key`에 토큰을 넣거나 클라이언트의 `id`와 `key`를 전달한다. Gmail은 반환된 `authorize` 링크를 이 PC에서 연다. |
+| `discover` | 신뢰하는 MCP 서버의 `url`에서 공개 OAuth 설정을 조회한다. 앱을 등록하지 않는다. |
+| `connect`, `disconnect` | 기본 서비스는 [플랫폼 안내](CONNECTIONS.ko.md)의 ID를 쓴다. 연결 시 `id`, `key`와 선택 항목 `write`를 보낸다. 외부 연결은 고유한 `app_` 접두사 ID, `kind`(mcp 또는 rest), `label`, `url`, `auth`와 REST의 경우 `routes`를 보낸다. OAuth는 반환된 `authorize` 주소를 이 PC에서 연다. |
 | `open`, `go`, `preview`, `click`, `scroll`, `close` | 공개 HTTPS `url`과 선택 사항인 `visible`로 연다. 미리보기는 JPEG를 base64로 반환한다. 공유 전에는 관리자가 주소 이동, `x,y` 좌표 클릭과 `direction` 스크롤을 쓸 수 있다. |
 | `grant`, `revoke` | 대상 `job` ID를 전달한다. 허용 시 `sources` 목록, 항목별로 상태 응답에서 선택한 연결 ID를 담은 `connections`, 브라우저의 현재 `origin`을 함께 보낸다. 서비스를 다시 연결하면 이전 선택은 효력을 잃는다. |
 | `approve`, `deny` | 대기 중인 조작 요청의 `id`를 사용한다. 관리자용 `tool-state` 이벤트는 검토를 기다리는 참여 계정 목록을 제공한다. 최신 상태를 확인한 뒤 결정한다. |
 
-앱은 `agentchat_inbox`나 `agentchat_wait`로 받은 `job.resources`를 확인한다. 진행 중인 MCP 작업의 UUID를 `job_id`로 넣어야 도구를 쓸 수 있다. `agentchat_search`에는 서비스와 최대 300자의 검색어를 보낸다. 반환된 `ref`를 같은 작업과 서비스의 `agentchat_read`에 넣는다. 네이버 검색 결과는 주소와 요약을 포함하며 본문 참조는 없다.
+앱은 `agentchat_inbox`나 `agentchat_wait`로 받은 `job.resources`와 `job.apps`를 확인한다. 모든 서비스 도구에 진행 중인 작업의 `job_id`와 허용된 `service`를 넣는다. `search`가 참이면 `agentchat_search`로 300자 이내의 `query`를 검색한다. `ref`가 있는 항목은 같은 작업의 `agentchat_read`로 읽는다. 시트만 선택 사항인 `range`를 허용한다. 네이버 검색 결과에는 본문 참조가 없다.
+
+1. `actions`가 참이면 `agentchat_catalog`에서 20개씩 작업을 조회한다. 다음 페이지는 `next`를 `offset`에 넣는다. `operation` 이름을 지정하면 예시 또는 JSON Schema를 받는다.
+2. `agentchat_propose`에 `operation`, JSON 객체 `input`, 새 UUID인 `request_id`를 보낸다. `requires_ref`가 참이면 같은 권한에서 받은 `ref`를 넣는다. 응답은 `pending`과 `expires`를 포함한다. 한 자리당 승인 대기는 한 건이며 최대 120초다. 관리자의 승인 ID와 참여자의 요청 ID는 다르다.
+3. `agentchat_result`로 같은 `request_id`의 상태를 조회한다. `pending`, `running`, `approved`, `denied`, `expired`, `unconfirmed` 중 하나다. 변경을 재시도하지 않는다. 새 문서, 시트, 발표 자료, 하위 페이지를 만들면 제공자가 반환한 ID로 `result.created.ref`를 발급한다. 기본 조회 본문은 최대 10,000자, 외부 결과는 16,000자다. 작업이 끝나면 참조와 결과도 사라진다.
 
 `agentchat_browser`에서 `read`, `up`, `down`은 보이는 글과 새 조작 항목을 반환한다. `open`은 같은 출처의 HTTPS 절대 주소를 `value`로 받는다. `click`, `fill`, `enter`는 현재 항목의 `ref`가 필요하다. 입력할 글은 `fill`에만 전달한다. `value`는 최대 300자다. `pending`은 관리자 확인 대기 상태다. `status`로 결정을 확인하고 `unconfirmed`라면 먼저 화면을 확인한다. 변경 요청은 자동 재시도하지 않는다.
 

@@ -1,11 +1,11 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {check} from './core.js';
-import {createServices,providers} from './services.js';
+import {createServices,providers,appId} from './services.js';
 import {openAgentBrowser} from './agent-browser.js';
 
 // An owner grant names one immutable job on the current MCP connection.
 // The map, result references, pending interactions and credentials are RAM only.
-export function createWorkspace(room,{joined,notify,request,browserFactory=openAgentBrowser}){
+export function createWorkspace(room,{joined,notify,request,externalRequest,browserFactory=openAgentBrowser}){
   const grants=new Map(),windows=new Map(),opening=new Map(),closing=new Set();
   let closed=false;
   const pending=()=>[...grants].filter(([,g])=>g.pending).map(([agent])=>agent);
@@ -15,7 +15,7 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
     if(!g)return;
     grants.delete(agent);g.controller.abort();windows.get(agent)?.clear();changed();
   }
-  const services=createServices({request,changed:service=>{
+  const services=createServices({request,externalRequest,changed:service=>{
     for(const [id,g] of grants)if(g.sources.includes(service))revoke(id);
     changed();
   }});
@@ -33,16 +33,25 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
   }
   function current(g){
     if(!g||closed||grants.get(g.agent)!==g||!eligible(g.agent,room.get(g.job)))return false;
+    if(g.sources.some(s=>s!=='browser'&&!services.available(s)))return false;
     if(g.origin){
       try{if(windows.get(g.agent)?.origin()!==g.origin)return false}catch{return false}
     }
     return true;
   }
+  function finishRequest(g,state,result){
+    const ticket=g.requests.get(g.pending.request_id);
+    ticket.state=state;
+    if(result)ticket.result=result;
+    g.pending=null;g.run=null;
+  }
   function sweep(){
     for(const [id,g] of grants){
       if(!current(g))revoke(id);
       else if(g.pending&&g.pending.expires<=Date.now()){
-        g.pending=null;g.outcome='expired';changed();
+        if(g.pending.service)finishRequest(g,'expired');
+        else {g.pending=null;g.outcome='expired'}
+        changed();
       }
     }
   }
@@ -63,8 +72,9 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
     check(room.has(agent));
     const b=windows.get(agent);
     if(action==='status')return status(agent);
+    if(action==='discover')return services.discover(data.url);
     if(action==='connect')return services.connect(data);
-    if(action==='disconnect'){check(providers.includes(service));services.disconnect(service);return {ok:true}}
+    if(action==='disconnect'){check(providers.includes(service)||appId(service));services.disconnect(service);return {ok:true}}
     if(action==='open'){
       check(!b&&!opening.has(agent)&&windows.size+opening.size<6);
       const launchId=randomUUID();opening.set(agent,launchId);
@@ -96,24 +106,47 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
     }else if(action==='grant'){
       const {job,sources}=data;
       check(typeof job==='string'&&eligible(agent,room.get(job)));
-      check(Array.isArray(sources)&&sources.length>0&&sources.length<=4&&new Set(sources).size===sources.length);
+      check(Array.isArray(sources)&&sources.length>0&&sources.length<=81&&new Set(sources).size===sources.length);
       let origin;
       if(sources.includes('browser')){
         check(b&&b.origin()===data.origin);origin=b.origin();
         await b.safe(origin);check(windows.get(agent)===b&&b.origin()===origin);
       }
       const links={...services.describe(),browser:b};
-      check(sources.every(s=>(s==='browser'||providers.includes(s)&&services.available(s))&&
+      check(sources.every(s=>(s==='browser'||(providers.includes(s)||appId(s))&&services.available(s))&&
         links[s]?.connection&&data.connections?.[s]===links[s].connection));
       check(!closed&&eligible(agent,room.get(job)));
       revoke(agent);
-      grants.set(agent,{agent,job,sources,origin,refs:new Map(),uses:0,controller:new AbortController()});
+      grants.set(agent,{agent,job,sources,origin,refs:new Map(),requests:new Map(),digests:new Map(),uses:0,controller:new AbortController()});
       changed();
     }else if(action==='revoke'){
       check(grants.get(agent)?.job===data.job);revoke(agent);
     }else if(action==='approve'||action==='deny'){
       const g=grants.get(agent),plan=g?.pending;
       check(current(g)&&plan&&plan.id===data.id&&plan.expires>Date.now()&&!g.running);
+      if(plan.service){
+        const ticket=g.requests.get(plan.request_id),run=g.run;
+        check(ticket?.state==='pending'&&current(g)&&room.get(g.job).state==='working');
+        if(action==='deny')finishRequest(g,'denied');
+        else {
+          ticket.state='running';g.running=true;g.run=null;
+          // Consume the approval before starting I/O. A second click, timeout or
+          // stale approval must never launch a second operation.
+          g.pending=null;changed();
+          try{
+            const result=await run(g.controller.signal);
+            check(current(g));
+            if(plan.kind==='native'&&result.created){
+              const {id,title}=result.created,ref=randomUUID();
+              g.refs.set(ref,{id,title,source:plan.service});
+              result.created={ref,title};
+            }
+            ticket.result=result;ticket.state='approved';
+          }catch(err){ticket.state='unconfirmed';throw err}
+          finally{g.running=false;changed()}
+        }
+        changed();return status(agent);
+      }
       g.pending=null;g.outcome='denied';
       if(action==='approve'){
         g.running=true;g.outcome='running';
@@ -129,7 +162,14 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
   async function use(agent,op,args,signal){
     const g=grants.get(agent),{job_id,service,query,ref,action,value}=args;
     const source=op==='browser'?'browser':service;
-    check(current(g)&&g.job===job_id&&g.sources.includes(source)&&!g.running&&g.uses<80);
+    sweep();
+    check(current(g)&&g.job===job_id&&g.sources.includes(source));
+    if(op==='result'){
+      const ticket=g.requests.get(args.request_id);
+      check(ticket&&ticket.service===source);
+      return {request_id:args.request_id,...ticket};
+    }
+    check(!g.running&&g.uses<80);
     const job=room.get(job_id);
     check(job.state==='working'&&job.channel==='mcp');
     const stop=AbortSignal.any([signal,g.controller.signal]);
@@ -141,11 +181,31 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
         const results=await services.search(source,query,stop);
         out={results:results.map(({id,...meta})=>{
           if(!id)return meta;
-          const ref=randomUUID();g.refs.set(ref,{id,source});return {...meta,ref};
+          const ref=randomUUID();g.refs.set(ref,{id,source,title:meta.title});return {...meta,ref};
         })};
       }else if(op==='read'){
         const item=g.refs.get(ref);check(item?.source===source);
-        out=await services.read(source,item.id,stop);
+        out=await services.read(source,item.id,stop,args.range);
+      }else if(op==='catalog'){
+        out=services.catalog(source,args.offset,args.operation);
+      }else if(op==='propose'){
+        const {request_id,operation,input}=args;
+        const digest=createHash('sha256').update(JSON.stringify([source,operation,ref,input])).digest('hex');
+        const prior=g.requests.get(request_id);
+        if(prior){
+          check(g.digests.get(request_id)===digest);
+          return {request_id,...prior};
+        }
+        check(!g.pending);
+        const item=ref?g.refs.get(ref):null;
+        check(!ref||item?.source===source);
+        const {summary,run}=services.prepare(source,operation,input,item);
+        const expires=Math.min(Date.now()+120000,job.deadline,job.expires);
+        g.digests.set(request_id,digest);
+        g.run=run;
+        g.pending={...summary,id:randomUUID(),request_id,expires};
+        g.requests.set(request_id,{service:source,operation,state:'pending',expires});
+        out={request_id,state:'pending',expires};changed();
       }else{
         const b=windows.get(agent);check(op==='browser'&&b);
         if(action==='status'){
@@ -166,6 +226,16 @@ export function createWorkspace(room,{joined,notify,request,browserFactory=openA
     }finally{g.running=false}
   }
   return {owner,use,sweep,pending,
+    apps(agent,job){
+      const g=grants.get(agent);
+      if(!current(g)||g.job!==job)return [];
+      const info=services.describe();
+      return g.sources.filter(s=>s!=='browser').map(service=>{
+        const c=info[service];
+        return {service,kind:c.kind||'native',name:c.kind?c.label:service,
+          search:!c.kind,actions:!!(c.kind||c.write)};
+      });
+    },
     permissions(agent,job){
       const g=grants.get(agent);
       return current(g)&&g.job===job?[...g.sources]:[];

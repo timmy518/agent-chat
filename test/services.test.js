@@ -84,7 +84,7 @@ test('A service grant follows one MCP seat and one task, not its peers or next t
   const manage=(action,params={},key=adminKey)=>post(url+'/workspace-tools',key,{agent:'dot',action,...params});
   const a=await issue('dot'),b=await issue('duet');
   const first=await connect(a),second=await connect(b);
-  assert.equal((await first.client.listTools()).tools.length,9);
+  assert.equal((await first.client.listTools()).tools.length,12);
   await first.call('join',{code:a.code});await second.call('join',{code:b.code});
   assert.equal((await manage('status',{},a.token)).status,400);
   assert.equal((await fetch(publicURL+'/workspace-tools')).status,404);

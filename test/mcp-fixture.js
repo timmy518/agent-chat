@@ -1,3 +1,4 @@
+import agentChatPackage from '../package.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
@@ -72,6 +73,7 @@ async function setup(t,options={}){
     });
     await client.connect(transport);
     t.after(()=>client.close());
+    assert.equal(client.getServerVersion().version,agentChatPackage.version);
     return {client,call:async(name,args={},failure=false)=>{
       const result=await client.callTool({name:'agentchat_'+name,arguments:args});
       assert.equal(!!result.isError,failure,name+' '+JSON.stringify(result.content).slice(0,120));

@@ -1,6 +1,6 @@
 {
  "name":"agent-chat",
- "version":"0.7.3",
+ "version":"0.7.4",
  "license": "Apache-2.0",
  "start":"node cli.js start --port {port} --data {dataDir}",
  "stop":"node cli.js stop --data {dataDir}",

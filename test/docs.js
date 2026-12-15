@@ -6,16 +6,21 @@ const hangul=/\p{Script=Hangul}/gu;
 const pkg=JSON.parse(read('package.json'));
 const addon=JSON.parse(read('addon.json'));
 assert.equal(pkg.name,'agent-chat');
+assert.match(pkg.version,/^\d+\.\d+\.\d+$/);
+assert.equal(read('CHANGELOG.md').match(/^## (.+)$/m)?.[1],pkg.version,'Latest change log version');
+for(const guide of ['MCP-SPIKE.md','MCP-SPIKE.ko.md']){
+  assert(read(guide).includes('Agent Chat '+pkg.version),guide+' version');
+}
 assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','browser','services','permissions','chrome','desktop','dot','dot-inbox','dot-tools','mcp','mobile','peers','review','team'].map(name=>name+'.png').sort();
+const shots=['accounts','browser','services','permissions','platforms','dot-actions','service-review','chrome','desktop','dot','dot-inbox','dot-tools','mcp','mobile','peers','review','team'].map(name=>name+'.png').sort();
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
   let body=doc;
-  if(/^(README|PROTOCOL|MCP-SPIKE)(\.ko)?\.md$/.test(path)){
+  if(/^(README|PROTOCOL|MCP-SPIKE|CONNECTIONS)(\.ko)?\.md$/.test(path)){
     const base=path.split('.')[0];
     const switchLine=ko?'[English]('+base+'.md) | **한국어**':'**English** | [한국어]('+base+'.ko.md)';
     const lines=doc.split(/\r?\n/);
@@ -70,7 +75,7 @@ for(const lang of ['en','ko']){
   assert.deepEqual(readdirSync('preview/'+lang).sort(),[...shots,'duet.png','browser-approval.png'].sort());
 }
 assert.equal(hashes.size,(shots.length+2)*2);
-for(const master of ['README','PROTOCOL','MCP-SPIKE']){
+for(const master of ['README','PROTOCOL','MCP-SPIKE','CONNECTIONS']){
   const sections=path=>read(path).match(/^## /gm)?.length;
   assert.equal(sections(master+'.md'),sections(master+'.ko.md'));
 }

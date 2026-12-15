@@ -47,3 +47,6 @@ preview/*/*
 !preview/*/browser-approval.png
 !preview/*/services.png
 !preview/*/permissions.png
+!preview/*/platforms.png
+!preview/*/dot-actions.png
+!preview/*/service-review.png

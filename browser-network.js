@@ -24,6 +24,11 @@ function routable(ips){
   return ips.length>0&&ips.every(({address,family})=>isIP(address)===family&&
     (family===6?!v6.check(address,'ipv6'):family===4&&!v4.check(address)));
 }
+export async function publicAddresses(host,resolve=lookup){
+  const ips=await resolve(host,{all:true});
+  check(routable(ips));
+  return ips;
+}
 export async function publicHost(host,resolve=lookup){
   return routable(await resolve(host,{all:true}));
 }

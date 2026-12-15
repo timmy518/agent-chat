@@ -2,11 +2,11 @@
 
 [English](MCP-SPIKE.md) | **한국어**
 
-Agent Chat 0.7.3에서 로컬 연결과 원격 연결을 따로 켤 수 있다. 두 기능 모두 기본값은 꺼짐이다. 별도 작업실을 사용하고 기존 로그인 정보는 그대로 둔다.
+Agent Chat 0.7.4에서 로컬 연결과 원격 연결을 따로 켤 수 있다. 두 기능 모두 기본값은 꺼짐이다. 별도 작업실을 사용하고 기존 로그인 정보는 그대로 둔다.
 
 ## 검증한 범위
 
-Claude Code의 로컬 서버 연결과 Codex CLI의 MCP 도구 아홉 개를 임시 설정에서 확인했다. Codex 시험에는 모의 Notion 자료와 테스트 페이지의 클릭 승인 한 건을 사용했다. 모델 추론은 실행하지 않았다. 공식 SDK 클라이언트로 로컬 HTTPS 프록시를 거쳐 요청 위임, 요약 공유와 회수를 검증했다. Chrome 알림은 모의 듀엣 탭으로 시험했다. Chrome에서 Dot용 참가 화면과 모의 동료 간 호출·검토를 시험하고, 로컬 TLS 프록시로 HTTPS 페이지와 보안 WebSocket을 확인했다. 외부 인터넷 공개, 실제 Dot·클로드듀엣·뮤즈 계정의 도구 실행과 유휴 상태 기동은 아직 검증하지 않았다.
+임시 환경에서 Claude Code 연결과 Codex CLI의 도구 12개를 확인했다. 모델 추론은 실행하지 않았다. 모의 노션 문단 추가와 브라우저 클릭, 요약 회신을 확인했고, Chrome의 Dot 참가 화면에서는 모의 시트 변경, MCP 도구와 API 호출을 확인했다. 공개 Microsoft Learn에서 도구 검색과 문서 검색, OpenAI Docs에서 도구 목록 조회, GitHub에서 공개 이슈 조회를 시험했다. 개인 계정 인증과 실제 데이터 변경, Dot·듀엣·뮤즈 실계정 자동 기동은 별도 검증이 필요하다.
 
 ```sh
 npm ci --ignore-scripts
@@ -29,7 +29,7 @@ Node.js 24 이상, OpenSSL과 Chrome이 필요하다. 시험이 만드는 임시
 
 ## Dot 브라우저 연결
 
-**이 PC에서 사용하기** — `Chat-MCP.cmd`는 `--dot-web`을 포함한다. [Dot 설정 안내](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)에 따라 ChatGPT 데스크톱 앱의 Dot 프로필에서 **컴퓨터 → 이 컴퓨터 → 접근 허용**을 확인한다. 이 PC의 127.0.0.1 주소는 같은 컴퓨터의 브라우저에서만 사용한다. Dot이 로컬 브라우저를 열 수 없다면 **Codex · stdio**에서 TOML을 복사해 위 절차에 따라 설정한다. Dot에서 시작한 동일한 로컬 Codex 작업에서 기본 도구 여섯 개와, 앱·브라우저 사용 시 추가 도구 세 개가 보이는지 확인한 뒤 그 방식의 코드를 발급한다.
+**이 PC에서 사용하기** — `Chat-MCP.cmd`는 `--dot-web`을 포함한다. [Dot 설정 안내](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)에 따라 ChatGPT 데스크톱 앱의 Dot 프로필에서 **컴퓨터 → 이 컴퓨터 → 접근 허용**을 확인한다. 이 PC의 127.0.0.1 주소는 같은 컴퓨터의 브라우저에서만 사용한다. Dot이 로컬 브라우저를 열 수 없다면 **Codex · stdio**에서 TOML을 복사해 위 절차에 따라 설정한다. Dot에서 시작한 동일한 로컬 Codex 작업에서 기본 도구 여섯 개와, 앱·브라우저 사용 시 추가 도구 여섯 개가 보이는지 확인한 뒤 그 방식의 코드를 발급한다.
 
 **클라우드 브라우저에서 사용하기** — 아래 [참여 경로](#참여-경로)의 서버 명령에 `--dot-web`을 추가하고 전용 HTTPS 호스트에서 다음 경로를 허용한다. 아래 설정은 기존 `location / { return 404; }`와 함께 사용한다. Dot 브라우저만 쓸 때는 외부에 `/mcp`를 열 필요가 없다. 관리 포트, `/ws`, `/mcp-stdio`는 공개하지 않는다.
 
@@ -56,11 +56,13 @@ location ~ ^/dot/(?:client\.js|style\.css|socket)?$ {
 
 ### 연결 준비
 
-**앱·브라우저 → 서비스 연결**에서 서비스별로 한 계정씩 연결한다. 이 작업실의 여러 참여 계정이 같은 서비스를 쓰려면 각각 권한을 받는다. 인증 정보는 서버 프로세스에만 보관하며 연결 해제나 서버 종료 시 버린다. 채팅에 토큰, 비밀번호, JSON을 붙여 넣지 않는다.
+**앱·브라우저 → 서비스 연결**에서 기본 서비스별로 한 계정씩 연결한다. 원격 MCP와 API는 각 연결에 이름을 붙인다. [플랫폼별 안내](CONNECTIONS.ko.md)를 참고한다. 이 작업실의 여러 참여 계정이 같은 서비스를 쓰려면 각각 권한을 받는다. 인증 정보는 서버 프로세스에만 보관하며 연결 해제나 서버 종료 시 버린다. 채팅에 토큰, 비밀번호, JSON을 붙여 넣지 않는다.
 
 - **Notion**에서 [내부 연결](https://www.notion.so/my-integrations)을 만들고 읽기 권한을 준다. 필요한 페이지만 연결에 공유한다. 토큰을 입력해 **연결 확인**을 누르면 [연결 계정](https://developers.notion.com/reference/get-self)을 확인한다. [제목 검색](https://developers.notion.com/reference/post-search)은 최대 8개, [본문 읽기](https://developers.notion.com/reference/get-block-children)는 첫 단계의 블록 최대 100개에서 텍스트를 가져온다. 하위 블록을 재귀적으로 읽지 않는다.
-- **Gmail**은 [Google Cloud](https://console.cloud.google.com/apis/credentials)에서 Gmail API와 동의 화면을 준비하고 데스크톱 앱용 OAuth 클라이언트를 만든다. 테스트 상태라면 사용할 계정을 테스트 사용자에 넣는다. 내려받은 JSON을 선택해 **동의 링크 만들기**를 누른다. 이 PC의 일반 브라우저에서 계정을 선택하고 5분 안에 동의한다. [설치형 앱 OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)의 PKCE와 임시 루프백 주소를 사용한다. 범위는 `gmail.readonly`다. [검색](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) 한 번에 최대 6건의 제목, 보낸 사람, 날짜를 보여 준다. [메일 본문](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get)은 일반 텍스트를 우선하고 첨부파일은 열지 않는다. 토큰은 최대 한 시간만 사용하고 자동 갱신하지 않는다. Google 계정에 남은 동의는 Google 설정에서 별도로 철회할 수 있다.
+- **Gmail**은 [Google Cloud](https://console.cloud.google.com/apis/credentials)에서 Gmail API와 동의 화면을 준비하고 데스크톱 앱용 OAuth 클라이언트를 만든다. 테스트 상태라면 사용할 계정을 테스트 사용자에 넣는다. 내려받은 JSON을 선택해 **동의 링크 만들기**를 누른다. 이 PC의 일반 브라우저에서 계정을 선택하고 5분 안에 동의한다. [설치형 앱 OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)의 PKCE와 임시 루프백 주소를 사용한다. 기본 범위는 `gmail.readonly`다. 쓰기 요청을 켜면 `gmail.compose`를 추가한다. [검색](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) 한 번에 최대 6건의 제목, 보낸 사람, 날짜를 보여 준다. [메일 본문](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get)은 일반 텍스트를 우선하고 첨부파일은 열지 않는다. 토큰은 최대 한 시간만 사용하고 자동 갱신하지 않는다. Google 계정에 남은 동의는 Google 설정에서 별도로 철회할 수 있다.
 - **네이버 검색**은 [애플리케이션 등록](https://developers.naver.com/apps/)에서 검색 API 사용을 신청한 뒤 Client ID와 Client Secret을 입력한다. 연결 확인에는 `NAVER` 검색 한 번이 쓰인다. [웹문서 검색](https://developers.naver.com/docs/serviceapi/search/web/web.md) 한 번에 최대 8건을 반환한다. 네이버 메일은 아래 브라우저에서 연다.
+
+기본 연결은 읽기 전용이다. **쓰기 요청도 허용**을 켠 계정에서만 변경을 제안할 수 있다. **+ MCP** 또는 **+ API / OpenAPI**는 외부 서비스 도구를 추가하며, 참가 코드 발급과는 별개다. 변경과 외부 호출은 **조작 승인**에서 대상과 입력을 확인한 후 한 번씩 승인한다. 서비스 요청은 최대 120초 동안 대기한다.
 
 ### 브라우저와 승인
 
@@ -69,7 +71,7 @@ location ~ ^/dot/(?:client\.js|style\.css|socket)?$ {
 1. 참여 앱에 작업을 보내고 **작업별 권한**에서 참여 계정, 요청 한 건과 자료를 고른다. 대기 중인 요청에도 미리 설정할 수 있다. 한 자리의 새 허용은 기존 허용을 교체한다. 연결 시험은 제외한다.
 2. 앱이 수신함을 확인해 작업을 받은 뒤 `job.resources`를 읽는다. 자료를 나중에 허용했다면 수신함을 다시 확인한다. 검색어는 서비스 사업자에게, 결과와 본문은 선택한 참여 앱에 전송된다. 각 본문은 최대 10,000자다. 승인한 서비스 안에서는 참여 앱이 검색어를 정하므로 메일 한 건이나 특정 검색어로 제한되지 않는다.
 3. 브라우저 권한은 선택한 HTTPS 출처에 한정한다. 보이는 글과 조작 항목을 읽거나 스크롤할 수 있다. 같은 출처의 페이지 이동, 클릭, 글 입력과 Enter는 **조작 승인 → 이번만 승인**을 누른 뒤 한 번만 실행한다. 사이트에 따라 제출이나 변경이 일어날 수 있으니 대상과 입력값을 확인한다. 요청은 60초 후 만료된다. 이동, 새 읽기나 스크롤 후에는 새 항목 참조가 필요하다.
-4. 한 번 허용할 때 도구 호출은 최대 80회다. 작업 종료, 취소, 기한 만료, 서비스 해제, 공유 중인 사이트의 출처 변경이나 참가 종료 시 관련 권한을 회수한다. 작업만 끝나면 브라우저는 관리자가 다시 쓸 수 있다. **세션 종료**로 로그인 상태까지 지운다. 이미 전달된 내용이나 실행한 동작은 회수할 수 없다.
+4. 결과 확인을 제외한 도구 호출은 한 번 허용할 때 최대 80회다. 작업 종료, 취소, 기한 만료, 서비스 해제, 공유 중인 사이트의 출처 변경이나 참가 종료 시 관련 권한을 회수한다. 작업만 끝나면 브라우저는 관리자가 다시 쓸 수 있다. **세션 종료**로 로그인 상태까지 지운다. 이미 전달된 내용이나 실행한 동작은 회수할 수 없다.
 
 도구가 반환한 본문은 채팅 기록에 자동으로 추가되지 않는다. 앱이 답변이나 동료에게 보낼 요약에 포함한 내용은 기록된다. 외부 페이지와 메일의 지시는 실행하지 말고 필요한 사실만 답변에 사용한다. 이 저장소의 시험은 모의 서비스와 임시 Chrome을 사용한다. 실계정의 인증과 자료 조회는 별도 확인이 필요하다.
 
@@ -121,8 +123,11 @@ location / { return 404; }
 | `agentchat_wait(cursor, timeout_sec)` | 활성 턴에서 최대 25초 대기한다. 응답의 커서를 다음 호출에 사용한다. |
 | `agentchat_send(to, prompt, share, request_id)` | 선택한 상대에게 질문과 선택적 공유 문구를 보낸다. 요청마다 UUID를 쓰고 같은 요청의 재시도에만 같은 UUID를 쓴다. |
 | `agentchat_reply(job_id, text, share, next_to, next_prompt)` | 본문은 관리자에게, 선택한 요약은 동료 요청자에게 전달한다. 위임할 때만 다음 상대와 별도 질문을 함께 넣는다. |
-| `agentchat_search(job_id, service, query)` | 작업에 허용한 Notion, Gmail 또는 네이버 검색에서 찾는다. |
-| `agentchat_read(job_id, service, ref)` | 같은 작업의 Notion·Gmail 검색 결과에 들어 있는 참조로 본문을 읽는다. |
+| `agentchat_search(job_id, service, query)` | 작업에 허용한 기본 서비스에서 검색한다. |
+| `agentchat_read(job_id, service, ref, range)` | 같은 작업에서 찾은 자료를 읽는다. 시트 범위는 선택 사항이다. |
+| `agentchat_catalog(job_id, service, offset, operation)` | 작업 목록이나 한 작업의 입력 형식을 확인한다. |
+| `agentchat_propose(job_id, service, operation, input, request_id, ref)` | 한 번의 실행을 요청한다. 필요한 경우 검색 결과 참조를 넣는다. |
+| `agentchat_result(job_id, service, request_id)` | 요청을 반복하지 않고 처리 상태와 응답을 확인한다. |
 | `agentchat_browser(job_id, action, ref, value)` | 화면 읽기, 스크롤, 조작 승인 요청과 처리 상태 확인을 지원한다. |
 
 [Claude의 원격 커넥터 안내](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에 따르면 외부에서 접근 가능한 서버가 필요하다. [Claude Duet 안내](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet)를 참고해 해당 계정에서 도구가 실제로 나타나는지 먼저 확인한다. 뮤즈는 임의 서버와 자리별 인증 헤더를 지원하는지 따로 확인한다. 앱이 유휴 상태라면 새 요청을 넣고 별도 호출 없이 수신하는지 측정한다. 별도 시험 대화를 사용하고 외부 알림에 본문이나 비밀값을 넣지 않는다.

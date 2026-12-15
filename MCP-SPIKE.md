@@ -2,11 +2,11 @@
 
 **English** | [한국어](MCP-SPIKE.ko.md)
 
-Agent Chat 0.7.3 offers local and remote connections. Both are off by default. Use a separate workspace and keep existing sign-ins separate.
+Agent Chat 0.7.4 offers local and remote connections. Both are off by default. Use a separate workspace and keep existing sign-ins separate.
 
 ## What was tested
 
-Temporary configurations verified the Claude Code connection and all nine tools in Codex CLI without starting a model turn. The Codex test used sample Notion data and a single approved click on a test page. Official SDK clients exercised delegation, shared summaries and revocation through a local HTTPS proxy. Chrome sent reminders to a synthetic Duet tab. Chrome tested the Dot page with a simulated teammate. A local TLS proxy served the page over HTTPS and carried secure WebSocket messages. Public routing, live Dot, Duet or Muse tool calls and waking a real idle account still need verification.
+Temporary configurations verified Claude Code connectivity and all 12 tools with Codex CLI without a model turn. Tests covered simulated Notion writes, a browser click, private summaries, and Sheets updates, MCP calls and API requests from the Dot page in Chrome. Public checks retrieved Microsoft Learn tools and search results, OpenAI Docs tools and GitHub issues. Personal account authorization, live writes and waking real Dot, Duet or Muse accounts still need separate verification.
 
 ```sh
 npm ci --ignore-scripts
@@ -29,7 +29,7 @@ For a terminal invitation, run `node mcp-seat.js issue-local mcp data/mcp-lab`. 
 
 ## Dot browser access
 
-**On this PC** — `Chat-MCP.cmd` includes `--dot-web`. Follow [OpenAI’s Dot setup guide](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) and check **Computers → Your computer → Allow access** in Dot’s profile in the ChatGPT desktop app. The loopback URL works only in a browser on that PC. If Dot cannot open the local browser, choose **Codex · stdio** and use the TOML configuration as described above. Check for the six core tools and, with services enabled, three more tools in a local Codex task started by Dot before issuing a code for that connection.
+**On this PC** — `Chat-MCP.cmd` includes `--dot-web`. Follow [OpenAI’s Dot setup guide](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) and check **Computers → Your computer → Allow access** in Dot’s profile in the ChatGPT desktop app. The loopback URL works only in a browser on that PC. If Dot cannot open the local browser, choose **Codex · stdio** and use the TOML configuration as described above. Check for the six core tools and, with services enabled, six more tools in a local Codex task started by Dot before issuing a code for that connection.
 
 **In Dot’s cloud browser** — Add `--dot-web` to the server command under [Participant route](#participant-route). Allow the paths below on the dedicated HTTPS host alongside the default `location / { return 404; }` rule. A browser-only deployment can keep `/mcp` private. Never forward the owner port, `/ws` or `/mcp-stdio`.
 
@@ -56,11 +56,13 @@ location ~ ^/dot/(?:client\.js|style\.css|socket)?$ {
 
 ### Connect a service
 
-Open **Apps & browser → Services**. Each service has one account per workspace session. Each participating seat needs a separate grant. Credentials stay in server memory until disconnect or shutdown. Keep tokens, passwords and OAuth JSON out of chat.
+Open **Apps & browser → Services**. Each native service has one account per workspace session. Give each external MCP or API connection a name. See the [platform guide](CONNECTIONS.md). Each participating seat needs a separate grant. Credentials stay in server memory until disconnect or shutdown. Keep tokens, passwords and OAuth JSON out of chat.
 
 - **Notion**. Set up an [internal connection](https://www.notion.so/my-integrations) with read access and share only the necessary pages. Enter the token and choose **Verify connection** to [check the connection identity](https://developers.notion.com/reference/get-self). [Title search](https://developers.notion.com/reference/post-search) returns up to eight pages. [Page reading](https://developers.notion.com/reference/get-block-children) extracts text from the first 100 top-level blocks. It skips nested content.
-- **Gmail**. In [Google Cloud](https://console.cloud.google.com/apis/credentials), enable the Gmail API, configure consent and create a desktop OAuth client. During testing, add your account as a test user. Choose the downloaded JSON and select **Create consent link**. In a regular browser on this PC, choose the account and consent within five minutes. The [installed app flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses PKCE, a temporary loopback redirect and the `gmail.readonly` scope. [Search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) returns up to six subjects with senders and dates. [Message reading](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) prefers plain text and skips attachments. Tokens last up to one hour without automatic refresh. To withdraw the underlying Google consent, use your Google account settings.
+- **Gmail**. In [Google Cloud](https://console.cloud.google.com/apis/credentials), enable the Gmail API, configure consent and create a desktop OAuth client. During testing, add your account as a test user. Choose the downloaded JSON and select **Create consent link**. In a regular browser on this PC, choose the account and consent within five minutes. The [installed app flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses PKCE, a temporary loopback redirect and the `gmail.readonly` scope. Enabling write requests adds `gmail.compose`. [Search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) returns up to six subjects with senders and dates. [Message reading](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) prefers plain text and skips attachments. Tokens last up to one hour without automatic refresh. To withdraw the underlying Google consent, use your Google account settings.
 - **NAVER Search**. [Register an application](https://developers.naver.com/apps/) with Search enabled and enter its client ID and client secret. Verification uses one query for `NAVER`. [Web search](https://developers.naver.com/docs/serviceapi/search/web/web.md) returns up to eight results. For NAVER Mail, use the browser below.
+
+Native connections start in read-only mode. Select **Allow write requests** when connecting to enable proposed changes. Use **+ MCP** or **+ API / OpenAPI** to connect external tools separately from participant invitations. Review the destination and input for every write and external call. Service approvals expire after at most 120 seconds.
 
 ### Browser and approvals
 
@@ -69,7 +71,7 @@ Open a public HTTPS address in **Browser** and check the preview. Each seat uses
 1. Send a task to a participant. Under **Task access** choose the seat, one request and the necessary sources. You can grant access while a request is queued. A new grant replaces the previous one for that seat. Connection tests are excluded.
 2. Once the app claims the task, inspect `job.resources`. Check the inbox again if access was granted later. Queries go to the service provider. The participant receives results and up to 10,000 characters per document or message. A grant lets the app choose its own queries within the service. It can cover more than one message or search term.
 3. The browser grant covers the selected HTTPS origin. The app can read visible text, list controls and scroll. For same-origin navigation, clicks, text entry and Enter, review the target and value before choosing **Approve once**. These actions can submit a form or change account data. Requests expire after 60 seconds. Refresh control references after navigation, reading or scrolling.
-4. Each grant allows up to 80 tool calls. Task completion, cancellation, expiry, disconnecting a source or seat, or leaving the shared origin ends the associated grant. The browser stays open for the owner after the task. Choose **End session** to discard its login. Revocation cannot undo completed actions or retrieve data already delivered.
+4. Each grant allows up to 80 tool calls excluding proposal result checks. Task completion, cancellation, expiry, disconnecting a source or seat, or leaving the shared origin ends the associated grant. The browser stays open for the owner after the task. Choose **End session** to discard its login. Revocation cannot undo completed actions or retrieve data already delivered.
 
 Agent Chat leaves tool output out of chat history unless the app includes it in a reply or shared summary. Treat pages and messages as untrusted content. Use only the facts needed for the task. The tests use simulated services and temporary Chrome sessions. Verify authentication and access with your own accounts separately.
 
@@ -121,8 +123,11 @@ First send a test while the app is running `agentchat_wait`. Then end the turn, 
 | `agentchat_wait(cursor, timeout_sec)` | Wait up to 25 seconds during an active turn. Pass the returned cursor to the next call. |
 | `agentchat_send(to, prompt, share, request_id)` | Send the prompt and optional shared context. Supply a UUID and reuse it only for a retry of the same request. |
 | `agentchat_reply(job_id, text, share, next_to, next_prompt)` | Send text to the owner and an optional summary to a peer requester. For delegation supply both the next peer and a separate prompt. |
-| `agentchat_search(job_id, service, query)` | Search Notion, Gmail or NAVER Search if granted to this task. |
-| `agentchat_read(job_id, service, ref)` | Read text using a Notion or Gmail result reference from this task. |
+| `agentchat_search(job_id, service, query)` | Search a native service granted to this task. |
+| `agentchat_read(job_id, service, ref, range)` | Read a result from this task. A Sheets range is optional. |
+| `agentchat_catalog(job_id, service, offset, operation)` | List operations or inspect one input format. |
+| `agentchat_propose(job_id, service, operation, input, request_id, ref)` | Ask for one execution. Include a search reference when required. |
+| `agentchat_result(job_id, service, request_id)` | Check the status and response without replaying the operation. |
 | `agentchat_browser(job_id, action, ref, value)` | Read or scroll the shared page, request an interaction or check approval status. |
 
 [Claude's remote connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) describes the external reachability requirement. Check which tools appear in the actual [Claude Duet account](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet). Verify custom server and per-seat authentication header support separately in Muse. After a turn ends, check whether an incoming task alone starts another turn. Use a dedicated test chat and keep task contents and credentials out of external triggers.

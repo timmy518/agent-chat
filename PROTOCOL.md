@@ -1,4 +1,4 @@
-# Agent Chat 0.7.3 · Local adapter protocol
+# Agent Chat 0.7.4 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -31,12 +31,17 @@ Enable `--agent-tools` with MCP. Only the owner can POST JSON to `/workspace-too
 | Owner action | Request and result |
 | --- | --- |
 | `status` | Returns connections, browser, eligible jobs and the active grant for this seat. Connection IDs are opaque. |
-| `connect`, `disconnect` | Set `service` to `notion`, `gmail` or `naver`. For connection supply a token as `key` or the client `id` and `key`. For Gmail, open the returned `authorize` link on this PC. |
+| `discover` | Look up OAuth metadata at a trusted MCP `url`. Discovery does not register an app. |
+| `connect`, `disconnect` | Use a native ID from the [platform guide](CONNECTIONS.md). Supply `id`, `key` and optional `write` as applicable. External apps use a unique ID prefixed with `app_`, a `kind` of mcp or rest, `label`, `url`, `auth` and REST `routes` where applicable. For OAuth, open the returned `authorize` link on this PC. |
 | `open`, `go`, `preview`, `click`, `scroll`, `close` | Open a public HTTPS `url` with optional `visible`. Preview returns a JPEG as base64. Before sharing, the owner may navigate, click at `x,y` or scroll by `direction`. |
 | `grant`, `revoke` | Use the exact `job` ID. For a grant include `sources`, a `connections` map of source names to the selected connection IDs from status, and the current `origin` for the browser. Reconnecting a service invalidates the previous selection. |
 | `approve`, `deny` | Use the exact `id` of the pending action. The owner event `tool-state` lists seats awaiting review. Reload status before acting. |
 
-The client checks `job.resources` after `agentchat_inbox` or `agentchat_wait`. Only the active MCP job can use tools. Pass its UUID as `job_id`. For `agentchat_search` supply a service and a query up to 300 characters. Pass a returned `ref` to `agentchat_read` with the same service and job. NAVER results contain a URL and a description and have no read reference.
+Check `job.resources` and `job.apps` after `agentchat_inbox` or `agentchat_wait`. Each service tool needs the current `job_id` and a granted `service`. If `search` is true, call `agentchat_search` with a `query` up to 300 characters. Pass a returned `ref` to `agentchat_read` in the same task. Only Sheets accepts an optional `range`. NAVER results have no read reference.
+
+1. If `actions` is true, request `agentchat_catalog` in pages of 20, using `next` as the following `offset`. Specify an `operation` name to retrieve its example or JSON Schema.
+2. Send `operation`, an `input` object and a fresh UUID as `request_id` to `agentchat_propose`. Include a `ref` from the current grant when `requires_ref` is true. The response includes `pending` and `expires`. One request at a time may await approval for up to 120 seconds. The approval ID is distinct from the participant request ID.
+3. Call `agentchat_result` with the same `request_id`. States are `pending`, `running`, `approved`, `denied`, `expired` and `unconfirmed`. Do not replay changes. Newly created documents, spreadsheets, presentations and subpages get a `result.created.ref` when the provider returns an ID. Native reads return up to 10,000 characters and external results up to 16,000. References and results expire with the task.
 
 For `agentchat_browser`, use `read`, `up` or `down` to get visible text and new controls. Use `open` with an absolute same-origin HTTPS URL in `value`. For `click`, `fill` or `enter` supply a current control `ref`. Only `fill` takes a field value. Values are limited to 300 characters. A pending response means the owner must decide. Use `status` to check the decision. On `unconfirmed`, inspect the page before attempting another action. Never replay a write automatically.
 

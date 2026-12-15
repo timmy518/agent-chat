@@ -1,10 +1,10 @@
-# Agent Chat 0.7.3
+# Agent Chat 0.7.4
 
 **English** | [한국어](README.ko.md)
 
 [Adapter guide](PROTOCOL.md) · [Changes](CHANGELOG.md)
 
-**To connect an MCP app**, issue a one-time code in a [separate workspace](MCP-SPIKE.md). The regular workspace and demo remain available.
+**To use Notion, Gmail, Google Sheets or another app**, open **Chat-MCP.cmd → Apps & browser**. Check [service setup and permissions](CONNECTIONS.md) and issue a one-time participant code in the [separate workspace](MCP-SPIKE.md).
 
 **Connect Muse, Pickle, Claude Duet and ChatGPT Dot in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 
@@ -79,11 +79,20 @@ Open **Chat-MCP.cmd → Apps & browser** and choose a seat. You can also use **T
 
 | Service | What you need | What the participant can do |
 | --- | --- | --- |
-| Notion | Internal connection token with read access to selected pages | Search titles and read page text |
-| Gmail | Desktop OAuth JSON with Gmail API enabled and Google consent | Search messages and read their text |
+| Notion | Internal token with access to selected pages | Search titles, read, append a paragraph or create a subpage |
+| Gmail | Google desktop OAuth client and consent | Search, read, save a draft or send to one recipient |
+| Google Sheets | Sheets and Drive APIs | Find files, read tabs and ranges, create files, append rows and update cells |
+| Google Drive, Docs, Slides | Relevant Google APIs | Find files, read text, create folders and files, append text or a slide |
+| Google Calendar, Tasks, Contacts | Calendar, Tasks and People APIs | Find and create events, tasks and contacts |
 | NAVER Search | Search API client ID and client secret | Find web page titles, descriptions and URLs |
+| Remote MCP | A preset or a trusted HTTPS server | Discover tools, inspect input schemas and request calls |
+| HTTPS API | An API template, OpenAPI JSON or explicit routes | Request calls on registered methods and paths |
 
-![Owner view with Notion, Gmail and NAVER Search connected](preview/en/services.png)
+Native services start in read-only mode. Select **Allow write requests** during setup to enable changes. The owner reviews each write and each external MCP or API call.
+
+![Checking services and write access](preview/en/services.png)
+
+Use **Find a service**, **+ MCP** or **+ API / OpenAPI**. The catalog includes 15 MCP endpoints and 28 API templates. Some products appear in both lists. Available operations depend on provider policies and account permissions. See the [app guide and limits](CONNECTIONS.md).
 
 Open a public HTTPS address in **Browser** to start a temporary Chrome session for this seat. For NAVER Mail or another site that requires sign-in, select **Also show a Chrome window for sign-in** before opening the site. Sign in directly in that window. The browser works without the API credentials above.
 
@@ -93,7 +102,15 @@ Open a public HTTPS address in **Browser** to start a temporary Chrome session f
 2. Under **Task access → Allow for this task only**, choose the request and select only the sources it needs. Choose **Grant access**. The participant may receive email and document text from each selected account.
 3. In the participant app, choose **Check inbox** again. Dot can use **Tools for this task** to search, read results and scroll through the browser. Review each request to navigate within the site, click, fill a field or press Enter.
 
+4. For Sheets, find a file, then choose **Service actions and external tools → Load actions → Update cells → Show inputs**. Select a target, range and values. After the owner chooses **Approve once**, choose **Check last result** in Dot.
+
 ![Granting access to selected sources for a single task](preview/en/permissions.png)
+
+![Dot preparing a spreadsheet change](preview/en/dot-actions.png)
+
+![Owner reviewing the account, range and proposed values](preview/en/service-review.png)
+
+![Checking OAuth endpoints and registration options for remote MCP](preview/en/platforms.png)
 
 ![Dot reading the schedule and preparing a browser action request](preview/en/dot-tools.png)
 

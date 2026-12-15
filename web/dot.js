@@ -12,7 +12,7 @@ const pending=new Map();
 function reset(){
   ws?.close();ws=null;
   for(const entry of pending.values())entry.reject(Error('closed'));
-  pending.clear();cursor=0;job=null;agent='';resetTools();
+  pending.clear();cursor=0;job=null;lastProposal=null;agent='';resetTools();
   $('join').hidden=false;$('desk').hidden=$('leave').hidden=true;
   for(const form of document.forms)form.reset();
   for(const id of ['returns','request','title','expiry','next','to'])$(id).replaceChildren();
@@ -88,7 +88,101 @@ function updatePeers(peers){
   if($('handoff').hidden)$('next').value='';
   chooseNext();
 }
+const appLabels={notion:'Notion',gmail:'Gmail',naver:L('네이버 검색','NAVER Search'),sheets:'Google Sheets',drive:'Google Drive',
+  docs:'Google Docs',slides:'Google Slides',calendar:'Google Calendar',tasks:'Google Tasks',contacts:'Google Contacts'};
+const appVerbs={create:L('새로 만들기','Create'),folder:L('폴더 생성','Create folder'),update:L('셀 수정','Update cells'),
+  append:L('추가','Append'),draft:L('초안 저장','Save draft'),send:L('메일 발송','Send email'),add_slide:L('장표 추가','Add slide')};
+let nextOffset,lastProposal,inputs=[],refs=new Map();
+function resetActions(){
+  $('actions').hidden=true;$('actions').open=false;
+  $('pickTool').hidden=$('execute').hidden=$('toolStatus').hidden=true;
+  $('rangeLabel').hidden=true;
+  refs.clear();inputs=[];nextOffset=undefined;
+  for(const id of ['appService','appOperation','toolInputs','toolSchema','toolRef'])$(id).replaceChildren();
+}
+function appChanged(){
+  $('pickTool').hidden=$('execute').hidden=true;
+  $('appOperation').replaceChildren();$('toolInputs').replaceChildren();
+  nextOffset=undefined;
+}
+$('appService').onchange=appChanged;
+$('appOperation').onchange=()=>{$('execute').hidden=true};
+$('source').onchange=()=>{
+  $('rangeLabel').hidden=$('source').value!=='sheets';$('matches').replaceChildren();
+};
+async function listActions(offset=0){
+  if(!offset)appChanged();
+  const service=$('appService').value;
+  const data=await call('catalog',{service,job_id:job.job_id,offset});
+  if($('appService').value!==service)return;
+  for(const tool of data.tools){
+    const label=data.kind==='native'?appVerbs[tool.name]||tool.name:tool.name;
+    $('appOperation').add(new Option(label,tool.name));
+  }
+  nextOffset=data.next;$('moreTools').hidden=!nextOffset;
+  $('pickTool').hidden=!$('appOperation').options.length;
+}
+action('listTools',()=>listActions(),true);
+action('moreTools',()=>listActions(nextOffset));
+function targets(){
+  const prior=$('toolRef').value;
+  $('toolRef').replaceChildren(new Option(L('위에서 검색한 항목 선택','Select a result from search above'),''));
+  for(const item of refs.get($('appService').value)||[])if(item.ref)$('toolRef').add(new Option(item.title+' · '+(item.detail||''),item.ref));
+  if(prior)$('toolRef').value=prior;
+}
+action('pickTool',async()=>{
+  const service=$('appService').value,operation=$('appOperation').value;
+  const {tool,kind}=await call('catalog',{job_id:job.job_id,service,operation});
+  if($('appService').value!==service||$('appOperation').value!==operation)return;
+  $('toolSchema').textContent=[tool.method?tool.method+' '+tool.path:operation,tool.description,
+    tool.schema?JSON.stringify(tool.schema,null,2):''].filter(Boolean).join('\n');
+  $('refField').hidden=!tool.requires_ref;$('toolRef').required=!!tool.requires_ref;targets();
+  $('toolInputs').replaceChildren();inputs=[];
+  const names={text:L('본문','Text'),subject:L('제목','Subject'),to:L('받는 사람','To'),title:L('제목','Title'),
+    range:L('셀 범위','A1 range'),values:L('셀 값 · JSON 행 배열','Values · JSON rows'),notes:L('메모','Notes'),
+    email:L('메일 주소','Email'),name:L('이름','Name'),start:L('시작','Start'),end:L('종료','End')};
+  function field(key,label,example,json){
+    const row=document.createElement('label'),title=document.createElement('span');
+    title.textContent=label;
+    const node=document.createElement(json||key==='text'?'textarea':'input');
+    node.id='arg-'+key;node.required=true;node.spellcheck=false;
+    if(json){node.rows=5;node.value=JSON.stringify(example??{},null,2)}
+    else {node.placeholder=example;if(key==='to'||key==='email')node.type='email'}
+    inputs.push({node,key,json});row.append(title,node);$('toolInputs').append(row);
+  }
+  if(kind==='native')for(const [key,v] of Object.entries(tool.example))field(key,names[key]||key,v,typeof v!=='string');
+  else field('input',L('입력값 · JSON','Input · JSON'),tool.example,true);
+  $('execute').hidden=false;
+},true);
+function showResult(data){
+  const labels={pending:L('관리자 승인 대기','Awaiting approval'),approved:L('실행 완료','Executed'),running:L('처리 중','Running'),
+    denied:L('거절됨','Denied'),expired:L('승인 시간 만료','Approval expired'),unconfirmed:L('실행 결과 미확인 · 재전송하지 마세요.','Unconfirmed. Do not resend.')};
+  const created=data.result?.created;
+  if(created?.ref&&lastProposal){
+    const list=refs.get(lastProposal.service)||[];
+    if(!list.some(r=>r.ref===created.ref))list.unshift(created);
+    refs.set(lastProposal.service,list);targets();
+  }
+  $('dataOutput').textContent=[labels[data.state]||data.state,data.result?.text??(data.result?JSON.stringify(data.result):''),
+    data.result?.partial?L('일부 내용만 표시됩니다.','Partial result.'):''].filter(Boolean).join('\n');
+}
+action('execute',async()=>{
+  const service=$('appService').value,operation=$('appOperation').value;
+  let input={};
+  for(const {node,key,json} of inputs){
+    const value=json?JSON.parse(node.value):node.value;
+    if(key==='input')input=value;else input[key]=value;
+  }
+  const request_id=crypto.randomUUID();
+  const proposal={service,job_id:job.job_id,request_id};
+  const data=await call('propose',{...proposal,operation,input,...(!$('refField').hidden?{ref:$('toolRef').value}:{})});
+  lastProposal=proposal;
+  $('toolStatus').hidden=false;$('execute').hidden=true;$('toolInputs').replaceChildren();inputs=[];
+  showResult(data);
+},true);
+action('toolStatus',async()=>showResult(await call('result',lastProposal)));
 function resetTools(){
+  resetActions();
   $('resources').hidden=true;$('resources').open=false;
   for(const id of ['matches','control','source','dataOutput'])$(id).replaceChildren();
   $('openPage').reset();$('openPage').hidden=true;
@@ -96,12 +190,17 @@ function resetTools(){
 }
 function showTools(task){
   resetTools();
+  if(!task||task.job_id!==lastProposal?.job_id)lastProposal=null;
   const allowed=task?.resources??[];
   if(!allowed.length)return;
   $('resources').hidden=false;$('resources').open=true;
-  const names={notion:'Notion',gmail:'Gmail',naver:L('네이버 검색','NAVER Search')};
-  for(const id of allowed)if(names[id])$('source').add(new Option(names[id],id));
+  for(const id of allowed)if(appLabels[id])$('source').add(new Option(appLabels[id],id));
+  for(const app of task.apps??[])if(app.actions)$('appService').add(new Option(appLabels[app.service]||app.name+' · '+app.kind.toUpperCase(),app.service));
   $('findSource').hidden=!$('source').options.length;
+  $('rangeLabel').hidden=$('source').value!=='sheets';
+  $('actions').hidden=!$('appService').options.length;
+  $('actions').open=!$('actions').hidden&&$('findSource').hidden;
+  $('toolStatus').hidden=!lastProposal;
   $('webTools').hidden=!allowed.includes('browser');
 }
 action('findSource',async()=>{
@@ -109,6 +208,7 @@ action('findSource',async()=>{
   $('matches').replaceChildren();$('dataOutput').textContent='';
   $('openPage').hidden=$('interact').hidden=true;
   const {results}=await call('search',{job_id:job.job_id,service,query:$('query').value});
+  refs.set(service,results);if($('appService').value===service)targets();
   if(!results.length)$('dataOutput').textContent=L('검색 결과가 없습니다.','No results.');
   for(const item of results){
     const row=document.createElement('p');
@@ -119,7 +219,7 @@ action('findSource',async()=>{
         if(busy)return;
         lock(true);
         try{
-          const data=await call('read',{job_id:job.job_id,service,ref:item.ref});
+          const data=await call('read',{job_id:job.job_id,service,ref:item.ref,...(service==='sheets'&&$('cellRange').value?{range:$('cellRange').value}:{})});
           $('dataOutput').textContent=data.text+(data.partial?L('\n일부 본문만 표시됩니다.','\nPartial text.'):'');
         }catch{status(L('권한과 작업을 확인하세요.','Check the grant and task.'))}finally{lock(false)}
       };

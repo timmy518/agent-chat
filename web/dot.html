@@ -33,9 +33,30 @@
         <form id="findSource" autocomplete="off" hidden>
           <label><span data-en="Service">서비스</span><select id="source"></select></label>
           <label><span data-en="Query">검색어</span><input id="query" required maxlength="300"></label>
+          <label id="rangeLabel" hidden><span data-en="A1 range">셀 범위</span><input id="cellRange" maxlength="180" placeholder="A1:Z50"></label>
           <button data-en="Search">검색</button>
         </form>
         <div id="matches"></div>
+        <details id="actions" hidden>
+          <summary data-en="Service actions and external tools">서비스 작업과 외부 도구</summary>
+          <form id="listTools" autocomplete="off">
+            <label><span data-en="Connected app">연결된 앱</span><select id="appService"></select></label>
+            <button data-en="Load actions">작업 조회</button>
+          </form>
+          <form id="pickTool" hidden>
+            <label><span data-en="Action">작업</span><select id="appOperation"></select></label>
+            <button data-en="Show inputs">입력 항목 보기</button>
+            <button type="button" id="moreTools" data-en="More">더 보기</button>
+          </form>
+          <form id="execute" hidden autocomplete="off">
+            <pre class="toolSchema" id="toolSchema"></pre>
+            <label id="refField" hidden><span data-en="Target from search">검색한 대상</span><select id="toolRef"></select></label>
+            <div id="toolInputs"></div>
+            <p class="info" data-en="Never include credentials. Each call requires owner approval. Wait for its result before replying.">인증 정보를 입력하지 마세요. 실행할 때마다 관리자 승인이 필요합니다. 결과를 확인한 뒤 회신하세요.</p>
+            <button data-en="Request approval">실행 승인 요청</button>
+          </form>
+          <button id="toolStatus" hidden data-en="Check last result">최근 결과 확인</button>
+        </details>
         <p id="dataOutput" aria-live="polite"></p>
         <div id="webTools" hidden>
           <button id="observe" data-en="Read browser">브라우저 읽기</button>

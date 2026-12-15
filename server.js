@@ -162,7 +162,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
       if(req.method==='GET'){
         if(req.url==='/qr.mjs')return reply(res,readFileSync(new URL('./node_modules/qrcode-generator/dist/qrcode.mjs',import.meta.url)),200,'text/javascript');
         if(req.url==='/health')return reply(res,{ok:true,version:agentChatPackage.version,mode,connected:workers.size+bridges.connected().length+(participants?.connected().length??0)});
-        return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css','/mcp-panel.js','/workbench.js']);
+        return serve(res,req.url.replace(/^\/(?=\?|$)/,'/index.html'),['/index.html','/chat.js','/studio.js','/accounts.js','/relay.js','/lang.js','/chat.css','/mcp-panel.js','/workbench.js','/connect-app.js','/platforms.js']);
       }
       const token=bearer(req),data=await body(req);
       if(token===owner){

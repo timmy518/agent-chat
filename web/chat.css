@@ -210,12 +210,48 @@ dialog:has(.workbench){width:min(810px,calc(100% - 20px))}
 .sourceMark{display:grid;place-items:center;width:32px;height:32px;font:bold 20px system-ui;border-radius:7px}
 .sourceMark.notion{background:#fff;color:#111;font-family:Georgia,serif}
 .sourceMark.gmail{background:#3d2122;color:#ffa6a0}
-.sourceMark.naver{background:#093621;color:#4fe698}
+.providerGrid,.appFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.providerGrid .sourceCard{margin:0;padding:11px}
+.providerGrid .sourceCard:has(form:not([hidden])){grid-column:1/-1}
+.providerGrid .sourceCard:has(.linked){border-color:#415535}
+.providerGrid .sourceMark{background:#202a37;color:#b8d6ff;font-size:16px}
+.providerGrid .sourceMark.notion{background:#fff;color:#111}
+.providerGrid .sourceMark.gmail{background:#3d2122;color:#ffa6a0}
+.providerGrid :is(.sourceMark.sheets,.sourceMark.tasks){background:#163e33;color:#86e6b9}
+.providerGrid .sourceMark.slides{background:#422e13;color:#ffd582}
+.providerGrid .sourceMark.calendar{background:#292243;color:#c5b5ff}
+.providerGrid .sourceMark.naver{background:#093621;color:#4fe698}
 .sourceTitle{flex:1 1 120px}
 .sourceTitle small,.sourceChoice small{display:block}
 .sourceTitle strong,.sourceChoice strong,.benchHead strong{color:var(--bright)}
 #detail .workbench .serviceForm{margin:12px 0 0;border:0;border-top:1px solid var(--line);padding:8px 0 0}
-.serviceForm input{width:100%;margin:5px 0;padding:8px}
+.serviceForm input:not([type=checkbox]){width:100%;margin:5px 0;padding:8px}
+.serviceForm label{margin:8px 0}
+.serviceForm .field{display:block;min-width:0}
+.serviceForm .field>span{display:block;color:var(--muted)}
+.appFields label{align-self:end}
+.appFields input[type=checkbox]{margin:10px 0}
+.workbench .sourceTools{margin-bottom:8px}
+.sourceTools input{flex:1 1 120px}
+.workbench .presetTitle{margin:16px 0 10px;color:var(--bright);font-size:13px}
+.extraApps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.extraApps button{font-size:12px}
+.reviewInput,.toolSchema{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding:10px;max-height:225px;overflow:auto;color:var(--bright)}
+#serviceReview{border-left:3px solid var(--warn)}
+#serviceReview summary{color:var(--muted);margin:8px 0}
+.reviewValue{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px}
+.reviewValue span,.sheetReview td{white-space:pre-wrap;unicode-bidi:isolate;overflow-wrap:anywhere}
+.sheetReview{overflow:auto;max-height:240px}
+.sheetReview table{border-collapse:collapse;background:var(--panel);width:100%}
+.sheetReview :is(th,td){border:1px solid var(--line2);padding:7px 10px;min-width:75px}
+.sheetReview th{background:var(--panel2);color:var(--muted);font-weight:normal}
+.sheetReview th:first-child{width:44px;min-width:44px}
+.sheetReview td{color:var(--bright);max-width:340px}
+#appForm .appFields>div{grid-column:1/-1}
+#appForm .field:has(input[type=checkbox]){display:flex;flex-direction:row-reverse;justify-content:flex-end}
+#workbench .serviceForm button{margin-top:4px}
+@container (max-width:700px){.providerGrid,.appFields{grid-template-columns:minmax(0,1fr)}}
+
 .workbench button,.workbench input,.workbench select{padding:6px 10px}
 .benchAddress input{flex:1 1 150px}
 .benchSites,.benchControls{margin:10px 0}
@@ -277,6 +313,17 @@ dialog:has(.workbench){width:min(810px,calc(100% - 20px))}
 .dotPage #resources form label{flex:1 1 155px;margin:0;min-width:0}
 .dotPage #resources form :is(select,input){height:38px;margin:4px 0 0}
 .dotPage #resources form button{margin:0;min-height:38px}
+.dotPage #actions{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.dotPage #execute>*:not(button){flex-basis:100%;min-width:0;width:100%}
+.dotPage #toolInputs input{width:100%}
+.dotPage #execute #refField{flex-basis:100%}
+.dotPage #toolSchema{margin:0}
+.dotPage #toolStatus{margin-top:10px}
+@media(max-width:500px){
+ .dotPage #resources form{flex-direction:column;align-items:stretch}
+ .dotPage #resources form label{flex-basis:auto;width:100%}
+ .dotPage #resources form input{width:100%}
+}
 .dotPage #webTools{margin-top:10px}
 .dotPage #matches button{margin-left:8px}
 .dotPage #dataOutput:not(:empty){white-space:pre-wrap;max-height:240px;margin:8px 0;overflow:auto;background:var(--bg);padding:10px}
