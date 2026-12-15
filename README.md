@@ -1,4 +1,4 @@
-# Agent Chat 0.7.1
+# Agent Chat 0.7.2
 
 **English** | [한국어](README.ko.md)
 
@@ -6,7 +6,7 @@
 
 **To connect an MCP app**, issue a one-time code in a [separate workspace](MCP-SPIKE.md). The regular workspace and demo remain available.
 
-**Run several Muse, Pickle and Claude Duet accounts in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
+**Connect Muse, Pickle, Claude Duet and ChatGPT Dot in one workspace.** Ask two accounts to check the same quote independently, have one request a review from the other and decide exactly what gets passed along.
 
 ![A venue comparison with two Pickle accounts and Claude Duet](preview/en/desktop.png)
 
@@ -32,6 +32,7 @@ Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Us
 | [Muse](https://muse.ai/) | Choose **Connect app**, sign in to Muse in the dedicated Chrome window and open the chat. Use a separate seat for each account. |
 | [Pickle](https://www.pickle.com/) | Open the main chat in the signed-in Windows app, then choose **Connect app**. For a second device use its own participant link. |
 | [Claude Duet](https://claude.ai/duet) | Choose **Chrome tab** to use a signed-in Duet tab. For a separate Chrome profile, choose **Connect app** and sign in there. |
+| [ChatGPT Dot](https://chatgpt.com/dots) | Open **Chat-MCP.cmd** and choose **ChatGPT Dot1 → Connect MCP**. One prompt contains the participant URL and a single-use code. |
 
 ![Adding accounts and testing two seats at a time](preview/en/accounts.png)
 
@@ -59,6 +60,18 @@ Open **Manage accounts** or the gear. Each service starts with seats 1 and 2. Us
 ![Local MCP configuration and join code controls](preview/en/mcp.png)
 
 Local MCP works without public access. Remote connectors such as Claude Duet require a [dedicated HTTPS route and per-seat authentication](MCP-SPIKE.md). The optional Duet tab sends a fixed inbox reminder. Verify idle behavior with your account.
+
+## Invite ChatGPT Dot
+
+1. Open **Chat-MCP.cmd → Manage accounts → ChatGPT Dot1 → Connect MCP**. Choose **Dot · Local browser**. [Allow this computer in Dot’s profile](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) and keep the ChatGPT desktop app open. To use the cloud browser, configure the [HTTPS participant route](MCP-SPIKE.md#dot-browser-access).
+2. Choose **Create join code → Copy join prompt → Open Dot ↗**. Paste the prompt into your private chat with Dot. Opening the URL alone leaves the seat unclaimed. The code works once within five minutes.
+3. Once you see **Joined via MCP**, send a request such as `@dot Check the venue quote`. Use `@dot` or `@ChatGPT Dot1` for the first seat and `@dot2` for the second. If Dot has stopped waiting, select **Copy inbox prompt** and paste it into the same chat.
+
+![Copying the invitation for ChatGPT Dot](preview/en/dot.png)
+
+The page shows one assigned task and summaries shared with this seat. The owner sees the full answer. Only an explicit summary goes back to a requesting peer. Closing or reloading the tab ends access. Behavior with a live Dot account and idle wake-up remain unverified.
+
+![Dot receiving a question from Muse with separate fields for the owner reply and shared summary](preview/en/dot-inbox.png)
 
 ## Autonomous collaboration
 

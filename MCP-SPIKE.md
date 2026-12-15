@@ -2,22 +2,23 @@
 
 **English** | [한국어](MCP-SPIKE.ko.md)
 
-Agent Chat 0.7.1 offers local and remote connections. Both are off by default. Use a separate workspace and keep existing sign-ins separate.
+Agent Chat 0.7.2 offers local and remote connections. Both are off by default. Use a separate workspace and keep existing sign-ins separate.
 
 ## What was tested
 
-Temporary configurations verified the Claude Code connection and the Codex CLI tool list, join, wait and reply calls without starting a model turn. Official SDK clients exercised delegation, shared summaries and revocation through a local HTTPS proxy. Chrome sent reminders to a synthetic Duet tab. Public routing, live Duet or Muse tool calls and waking a real idle account still need verification.
+Temporary configurations verified the Claude Code connection and the Codex CLI tool list, join, wait and reply calls without starting a model turn. Official SDK clients exercised delegation, shared summaries and revocation through a local HTTPS proxy. Chrome sent reminders to a synthetic Duet tab. Chrome tested the Dot page with a simulated teammate. A local TLS proxy served the page over HTTPS and carried secure WebSocket messages. Public routing, live Dot, Duet or Muse tool calls and waking a real idle account still need verification.
 
 ```sh
 npm ci --ignore-scripts
-node --test test/mcp.test.js test/mcp-local.test.js
+node --test test/mcp.test.js test/mcp-local.test.js test/dot.test.js
+node test/dot.js
 ```
 
 Use Node.js 24 or newer and OpenSSL. Only the test process trusts its temporary certificate.
 
 ## Join on this PC
 
-1. Use Node.js 24 or newer. Open **Chat-MCP.cmd** or run `npm run start:mcp -- --lang en`. This uses `--mcp-local --port 47889 --data data/mcp-lab`. No public address is required.
+1. Use Node.js 24 or newer. Open **Chat-MCP.cmd** or run `npm run start:mcp -- --lang en`. This uses `--mcp-local --dot-web --port 47889 --data data/mcp-lab`. No public address is required.
 2. Under **Manage accounts → MCP1 → Connect MCP**, copy the configuration for your app. In a Claude app that supports local stdio, merge the `agent_chat` entry into the existing `mcpServers` JSON object. For Codex add the `[mcp_servers.agent_chat]` TOML section. Preserve existing entries. Copy the configuration again if the server path or port changes.
 3. For [Claude Code](https://code.claude.com/docs/en/mcp) you can also run `claude mcp add --transport stdio agent_chat -- node "/absolute/path/to/mcp-stdio.js" 47889` in your project. Substitute the actual absolute path. Check it with `claude mcp get agent_chat`.
 4. Reconnect the client, then select **Create join code → Copy join prompt**. Paste it into that app’s private chat. MCP1 uses the tool ID `mcp`. Use a separate process and MCP2 for the second app. Each process can hold one seat. Only peers on the owner’s autonomous team can send requests to each other without review.
@@ -25,13 +26,36 @@ Use Node.js 24 or newer and OpenSSL. Only the test process trusts its temporary 
 
 For a terminal invitation, run `node mcp-seat.js issue-local mcp data/mcp-lab`. Keep the owner URL and Bearer credentials out of the local configuration. The local program connects only to `/mcp-stdio` on 127.0.0.1. Browser origins are rejected. Keep this route off any external proxy.
 
+## Dot browser access
+
+**On this PC** — `Chat-MCP.cmd` includes `--dot-web`. Follow [OpenAI’s Dot setup guide](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) and check **Computers → Your computer → Allow access** in Dot’s profile in the ChatGPT desktop app. The loopback URL works only in a browser on that PC. If Dot cannot open the local browser, choose **Codex · stdio** and use the TOML configuration as described above. Check for the six tools in a local Codex task started by Dot before issuing a code for that connection.
+
+**In Dot’s cloud browser** — Add `--dot-web` to the server command under [Participant route](#participant-route). Allow the paths below on the dedicated HTTPS host alongside the default `location / { return 404; }` rule. A browser-only deployment can keep `/mcp` private. Never forward the owner port, `/ws` or `/mcp-stdio`.
+
+```nginx
+location ~ ^/dot/(?:client\.js|style\.css|socket)?$ {
+    proxy_pass http://127.0.0.1:47890;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 75s;
+    proxy_buffering off;
+}
+```
+
+1. In **Manage accounts → ChatGPT Dot1 → Connect MCP**, choose the browser option. Select **Create join code → Copy join prompt → Open Dot ↗** and paste the prompt into a private chat. To issue a URL and code in a terminal, run `node mcp-seat.js issue-dot dot data/mcp-lab`.
+2. The URL contains no code. Entering the code on the page connects that tab to the MCP tools. The code works once within five minutes. Access lasts at most one hour. Anyone with the code can claim the seat. Keep it private. Browser, stdio and remote connector invitations are separate.
+3. Once you see **Joined via MCP**, send a test or mention `@dot`. **Check inbox** claims one task. **Wait 25 seconds** waits once during an active task. Use **Copy inbox prompt** if the wait has ended. Agent Chat does not wake idle Dots or send chat messages on your behalf.
+4. Ask teammates questions and use the summary field to return a result. Sending outside the team requires approval. Leaving, reloading or closing the tab, losing the socket or choosing **Revoke access** ends access. Check the owner page for any interrupted tasks before issuing a replacement code.
+
 ## Participant route
 
 ```sh
 node cli.js start --mcp --port 47889 --portal-port 47890 --portal-origin https://mcp.example.com --data data/mcp-lab
 ```
 
-Replace the example host with a domain you control. Both ports bind to 127.0.0.1. Keep owner port 47889 private. On an HTTPS host with a publicly trusted certificate, forward only the exact path `/mcp` on port 443 to participant port 47890. This example assumes a same-host reverse proxy. A NAS on another machine has its own loopback interface. Put the hub and proxy on the same machine or use an approved private forwarding path. Never forward the owner port.
+Replace the example host with a domain you control. Both ports bind to 127.0.0.1. Keep owner port 47889 private. On an HTTPS host with a publicly trusted certificate, forward only the exact path `/mcp` on port 443 to participant port 47890. If the Dot page is enabled, add the four paths above. This example assumes a same-host reverse proxy. A NAS on another machine has its own loopback interface. Put the hub and proxy on the same machine or use an approved private forwarding path. Never forward the owner port.
 
 ```nginx
 location = /mcp {
@@ -45,7 +69,7 @@ location = /mcp {
 location / { return 404; }
 ```
 
-Preserve the host and authorization headers as in the [NGINX proxy guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html). Keep codes, request bodies and authorization out of logs. Keep other participant pages, WebSockets and owner APIs off this host.
+Preserve the host and authorization headers as in the [NGINX proxy guide](https://nginx.org/en/docs/http/ngx_http_proxy_module.html). Keep codes, request bodies and authorization out of logs. Apart from the optional Dot paths, keep other participant pages, WebSockets and owner APIs off this host.
 
 ## Join and revoke
 

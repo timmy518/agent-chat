@@ -40,7 +40,7 @@ label,.line,.bar,.byline,.tabs,#targets,.brand,#badges,header{display:flex;align
 .pickle{--color:var(--pickle);--tint:#102625}
 .duet{--color:var(--duet);--tint:#2b201a}
 .mcp{--color:#8ecbff;--tint:#132736}
-#mcpFilter[hidden]{display:none}
+.dot{--color:#a4e4a0;--tint:#152a20}
 .wrap{height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);isolation:isolate}
 header{height:34px;flex:none;background:var(--accent);color:var(--on-accent);padding:0 9px;gap:8px;position:relative;z-index:6}
 .brand{white-space:nowrap;gap:7px;letter-spacing:-.25px}
@@ -225,6 +225,18 @@ dialog form{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:8p
 .single hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .single #request,.single #returns p{white-space:pre-wrap}
 .single #status{color:var(--accent)}
+.dotPage main{max-width:700px;padding-top:16px}
+.dotPage h1{font-size:20px}
+.dotPage h2{font-size:15px;color:var(--bright);margin-bottom:10px}
+.dotPage section{margin:20px 0}
+.dotPage input{display:block;width:100%;margin-top:6px}
+.dotPage :is(input,button,select,textarea){padding:8px 10px}
+.dotPage .bar{flex-wrap:wrap}
+.dotPage #expiry{margin-left:auto}
+.dotPage #status{min-height:1.5em}
+.dotPage #returns p{padding:8px 12px;background:var(--panel2)}
+.dotPage #request{background:var(--panel2);padding:12px;font-size:14px}
+.dotPage textarea{color:var(--bright)}
 #scrim{position:absolute;inset:0;z-index:3}
 @container (max-width:1100px){
  .wide .grid{grid-template-columns:300px minmax(0,1fr)}

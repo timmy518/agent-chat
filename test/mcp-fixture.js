@@ -32,7 +32,7 @@ async function setup(t,options={}){
   const app=await launch({...options,mcp:true,portalOrigin:origin,portalPort});
   t.after(()=>app.close());
   const proxy=https({key:readFileSync(join(dir,'key.pem')),cert},(req,res)=>{
-    if(req.url!=='/mcp'){res.writeHead(404);res.end();return}
+    if(req.url!=='/mcp'&&!(options.dotWeb&&req.url.startsWith('/dot/'))){res.writeHead(404);res.end();return}
     const upstream=request({hostname:'127.0.0.1',port:portalPort,path:req.url,method:req.method,
       headers:{...req.headers,host:new URL(origin).host}},incoming=>{
       res.writeHead(incoming.statusCode,incoming.headers);incoming.pipe(res);
@@ -40,6 +40,19 @@ async function setup(t,options={}){
     upstream.on('error',()=>res.destroy());
     res.on('close',()=>upstream.destroy());
     req.pipe(upstream);
+  });
+  if(options.dotWeb)proxy.on('upgrade',(req,socket,head)=>{
+    if(req.url!=='/dot/socket')return socket.destroy();
+    const upstream=request({hostname:'127.0.0.1',port:portalPort,path:req.url,headers:{...req.headers,host:new URL(origin).host}});
+    upstream.on('upgrade',(res,stream,rest)=>{
+      socket.write('HTTP/1.1 101 Switching Protocols\r\n'+Object.entries(res.headers)
+        .map(([name,value])=>name+': '+value).join('\r\n')+'\r\n\r\n');
+      if(rest.length)socket.write(rest);
+      if(head.length)stream.write(head);
+      stream.on('error',()=>socket.destroy());socket.on('error',()=>stream.destroy());
+      socket.pipe(stream).pipe(socket);
+    });
+    upstream.on('error',()=>socket.destroy());upstream.end();
   });
   const publicURL='https://127.0.0.1:'+await listen(proxy);
   t.after(()=>{proxy.closeAllConnections();proxy.close()});

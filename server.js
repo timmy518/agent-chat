@@ -2,7 +2,7 @@ import agentChatPackage from './package.json' with {type:'json'};
 import http from 'node:http';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {serviceOf} from './web/accounts.js';
+import {mcpOnly} from './web/accounts.js';
 import {randomBytes,randomInt} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 import {Room,check} from './core.js';
@@ -13,6 +13,10 @@ import {chromeTabs} from './chrome.js';
 import {createReminders} from './wake.js';
 
 const key=()=>randomBytes(32).toString('base64url');
+const dotPages=new Map([
+  ['/dot/','/dot.html'],['/dot/?lang=en','/dot.html'],['/dot/?lang=ko','/dot.html'],
+  ['/dot/client.js','/dot.js'],['/dot/style.css','/chat.css']
+]);
 
 // An OS-assigned port on Windows can be rejected by Chrome and fetch (e.g.
 // 10080). For automatic allocation choose from the dynamic/private range.
@@ -60,7 +64,8 @@ function send(s,p){
   if(s.bufferedAmount>4*1024*1024){s.terminate();return}
   s.send(JSON.stringify(p));
 }
-export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient,mcp=false,mcpLocal=false}={}){
+export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',enabled=[],limit=8,onStop,portalOrigin,profileLauncher=openProfile,connectors={},clientFactory=openClient,mcp=false,mcpLocal=false,dotWeb=false}={}){
+  if(dotWeb)check(portalOrigin?mcp:mcpLocal,'Dot browser access requires local MCP or an HTTPS MCP portal');
   if(mcpLocal)check(mode==='manual','Local MCP is unavailable in demo mode');
   if(mcp)check(mode==='manual'&&portalOrigin&&new URL(portalOrigin).protocol==='https:'&&!new URL(portalOrigin).port,
     'MCP requires an HTTPS participant origin on port 443');
@@ -80,6 +85,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   const chrome=chromeTabs(presence);
   const participants=createParticipants?.(room,()=>{reminders?.refresh();presence()});
   const reminders=mcp?createReminders(room,chrome,participants,presence):null;
+  const dotSockets=dotWeb?new WebSocketServer({noServer:true,maxPayload:65536}):null;
   const localSockets=mcpLocal?new WebSocketServer({noServer:true,maxPayload:65536}):null;
   const bridges=createBridges(room,{changed:presence,open:(id,driver,closed)=>driver==='chrome'?
     chrome.open(id,url,closed):clientFactory(room.id,id,driver,connectors[id],closed)});
@@ -133,6 +139,9 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     try{
       if(req.url==='/mcp'&&mcp)return await participants.handle(req,res,portalURL,body);
       guard(req,res,portalURL);
+      if(dotWeb&&req.method==='GET'&&req.url.startsWith('/dot/')){
+        return serve(res,dotPages.get(req.url),['/dot.html','/dot.js','/chat.css']);
+      }
       if(req.method==='GET')return serve(res,req.url.replace(/^\/(?=\?|$)/,'/task.html'),['/task.html','/task.js','/seat.html','/seat.js','/relay.js','/accounts.js','/lang.js','/chat.css']);
       const data=await body(req), j=room.ticket(bearer(req));
       check(!data?.to||data.to.length<=1);
@@ -163,13 +172,14 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
             if(data.expires!==undefined)check(participants.describe()[agent]?.expires===data.expires);
             participants.revoke(agent);return reply(res,{ok:true});
           }
-          if(action==='issue-local'&&mcpLocal)return reply(res,participants.issue(agent,true));
+          if(action==='issue-dot'&&dotWeb)return reply(res,{url:portalURL+'/dot/',...participants.issue(agent,'dot')});
+          if(action==='issue-local'&&mcpLocal)return reply(res,participants.issue(agent,'local'));
           check(action==='issue'&&mcp);
           return reply(res,{url:portalURL+'/mcp',...participants.issue(agent)});
         }
         if(req.url==='/bridge'){
           const {agent,action,driver}=data;
-          check(mode==='manual'&&room.has(agent)&&serviceOf(agent)!=='mcp'&&!keys[agent]&&!seats.has(agent)&&!participants?.has(agent));
+          check(mode==='manual'&&room.has(agent)&&!mcpOnly(agent)&&!keys[agent]&&!seats.has(agent)&&!participants?.has(agent));
           if(action==='connect'){
             check(['app','endpoint','chrome'].includes(driver));
             const invitation=await bridges.connect(agent,driver);
@@ -181,13 +191,13 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
         }
         if(req.url==='/stop'){reply(res,{ok:true});setImmediate(()=>close());return}
         if(req.url==='/profile'){
-          check(mode==='manual'&&room.has(data.agent)&&serviceOf(data.agent)!=='mcp');
+          check(mode==='manual'&&room.has(data.agent)&&!mcpOnly(data.agent));
           await profileLauncher(room.id,data.agent);
           return reply(res,{ok:true});
         }
         if(req.url==='/seat'){
           const id=data.agent;
-          check(mode==='manual'&&room.has(id)&&serviceOf(id)!=='mcp'&&!keys[id]&&!bridges.has(id)&&!participants?.has(id));
+          check(mode==='manual'&&room.has(id)&&!mcpOnly(id)&&!keys[id]&&!bridges.has(id)&&!participants?.has(id));
           if(data.revoke===true){revoke(id);return reply(res,{ok:true})}
           check(!seats.has(id)&&!room.one("SELECT 1 FROM jobs WHERE target=? AND state IN ('queued','offered','working','uncertain')",id));
           const token=key(),expires=Date.now()+1800000;
@@ -218,10 +228,19 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
   }catch(e){server.close();portal.close();room.close();throw e}
   const mcpConfig=participants?{
     local:mcpLocal?{command:process.execPath,args:[fileURLToPath(new URL('./mcp-stdio.js',import.meta.url)),new URL(url).port]}:undefined,
+    dotWeb:dotWeb?portalURL+'/dot/':undefined,
     remote:mcp?portalURL+'/mcp':undefined
   }:undefined;
   for(const listener of [server,portal])listener.on('upgrade',(req,socket,head)=>{
     const guest=listener===portal;
+    if(guest&&running&&dotSockets&&req.url==='/dot/socket'){
+      if(req.headers.origin!==portalURL||req.headers.host!==new URL(portalURL).host||dotSockets.clients.size>=32){
+        socket.destroy();return;
+      }
+      return dotSockets.handleUpgrade(req,socket,head,s=>{
+        s.alive=true;s.on('pong',()=>{s.alive=true});participants.attach(s,'dot');
+      });
+    }
     if(!guest&&running&&localSockets&&req.url==='/mcp-stdio'){
       if(req.headers.origin!==undefined||req.headers.host!==new URL(url).host||localSockets.clients.size>=32){
         socket.destroy();return;
@@ -310,7 +329,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     room.tick();
     for(const [id,x] of seats)if(x.expires<=Date.now())revoke(id);
   },250);
-  const sockets=()=>[...wss.clients,...chrome.sockets.clients,...(localSockets?.clients??[])];
+  const sockets=()=>[...wss.clients,...chrome.sockets.clients,...(dotSockets?.clients??[]),...(localSockets?.clients??[])];
   const ping=setInterval(()=>{for(const s of sockets()){
     if(!s.alive)s.terminate();else{s.alive=false;s.ping()}
   }},15000);
@@ -321,7 +340,7 @@ export async function launch({port=0,portalPort=0,file=':memory:',mode='manual',
     reminders?.close();
     participants?.close();
     for(const s of sockets())s.terminate();
-    wss.close();chrome.sockets.close();localSockets?.close();
+    wss.close();dotSockets?.close();chrome.sockets.close();localSockets?.close();
     await bridges.close();
     await Promise.all([server,portal].map(v=>new Promise(resolve=>{v.close(resolve);v.closeAllConnections()})));
     room.close();onStop?.();

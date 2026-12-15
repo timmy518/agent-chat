@@ -6,11 +6,12 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {createWebSocketStream} from 'ws';
 import * as z from 'zod/v4';
 import {check} from './core.js';
+import {accountPattern,serviceOf} from './web/accounts.js';
 
 const key=()=>randomBytes(32).toString('base64url');
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const text=z.string().trim().min(1).max(4000);
-const peer=z.string().regex(/^(muse|duet|pickle|mcp)(?:[2-9]|[1-9]\d)?$/);
+const peer=z.string().regex(accountPattern);
 const summary=text.max(2000).optional();
 const cursor=z.number().int().nonnegative().default(0);
 const scope='mcp';
@@ -35,10 +36,11 @@ export function createParticipants(room,changed,{now=Date.now}={}){
     }
     changed();
   };
-  function issue(id,local=false){
+  function issue(id,kind='remote'){
+    check(kind==='remote'||kind==='local'||kind==='dot'&&serviceOf(id)==='dot');
     check(room.mode==='manual'&&room.has(id)&&!entries.has(id)&&!room.enabled.has(id)&&!busy(id));
-    const token=local?null:key(),code='AC-JOIN-'+key(),expires=now()+300000;
-    entries.set(id,{id,local,token:token&&digest(token),code:digest(code),expires,joined:false,nonce:randomUUID(),attempts:0});
+    const token=kind==='remote'?key():null,code='AC-JOIN-'+key(),expires=now()+300000;
+    entries.set(id,{id,kind,token:token&&digest(token),code:digest(code),expires,joined:false,nonce:randomUUID(),attempts:0});
     changed();
     return {agent:id,...(token?{token}:{}),code,expires};
   }
@@ -97,7 +99,7 @@ export function createParticipants(room,changed,{now=Date.now}={}){
         try{
           if(session&&!e&&name==='join'){
             const hash=digest(args.code);
-            const candidate=[...entries.values()].find(it=>it.local&&it.code===hash);
+            const candidate=[...entries.values()].find(it=>it.kind===session.kind&&it.code===hash);
             check(candidate&&!signal.aborted);
             const out=join(candidate,args.code);
             e=session.entry=candidate;
@@ -139,10 +141,15 @@ export function createParticipants(room,changed,{now=Date.now}={}){
       });
     return server;
   }
-  // A local stdio process owns a single connection. It cannot claim an HTTPS
-  // invitation, and never receives a Bearer credential or the owner secret.
-  function attach(socket){
-    const stop=new AbortController(),session={disconnect:()=>socket.terminate()};
+  // Dot pages and local stdio processes use separate invitation pools. Each
+  // socket carries newline-delimited MCP messages and owns one seat until close.
+  function attach(socket,kind='local'){
+    check(kind==='local'||kind==='dot');
+    const stop=new AbortController(),session={kind,disconnect:()=>socket.terminate()};
+    if(kind==='dot'){
+      const timeout=setTimeout(()=>{if(!session.entry)session.disconnect()},10000);
+      socket.once('close',()=>clearTimeout(timeout));
+    }
     const io=createWebSocketStream(socket);
     const server=tools(null,stop.signal,session);
     const transport=new StdioServerTransport(io,io,{maxBufferSize:65536});
@@ -168,7 +175,7 @@ export function createParticipants(room,changed,{now=Date.now}={}){
     if(req.method!=='POST'){res.setHeader('Allow','POST');return fail(405)}
     const token=/^Bearer ([\w-]{43})$/.exec(req.headers.authorization??'')?.[1];
     const hash=token&&digest(token);
-    const e=hash&&[...entries.values()].find(it=>!it.local&&it.token===hash);
+    const e=hash&&[...entries.values()].find(it=>it.kind==='remote'&&it.token===hash);
     if(!e||!current(e)){res.setHeader('WWW-Authenticate','Bearer realm="Agent Chat"');return fail(401)}
     if(!e.window||e.window<=now()){e.window=now()+60000;e.count=0}
     if(++e.count>120)return fail(429);
@@ -182,8 +189,8 @@ export function createParticipants(room,changed,{now=Date.now}={}){
     await transport.handleRequest(req,res,payload);
   }
   return {issue,revoke,handle,attach,has:id=>entries.has(id),
-    remote:id=>{const e=entries.get(id);return !!(e?.joined&&!e.local&&current(e))},
-    describe:()=>Object.fromEntries([...entries.values()].map(e=>[e.id,{local:e.local,joined:e.joined,expires:e.expires}])),
+    remote:id=>{const e=entries.get(id);return !!(e?.joined&&e.kind==='remote'&&current(e))},
+    describe:()=>Object.fromEntries([...entries.values()].map(e=>[e.id,{local:e.kind==='local',...(e.kind==='dot'?{dotWeb:true}:{}),joined:e.joined,expires:e.expires}])),
     connected:()=>[...entries.values()].filter(e=>e.joined&&current(e)).map(e=>e.id),
     tick:()=>{for(const e of entries.values())if(!current(e))revoke(e.id)},
     notify:()=>{for(const e of entries.values())e.wake?.()},

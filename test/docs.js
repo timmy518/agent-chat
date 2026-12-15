@@ -10,7 +10,7 @@ assert.equal(addon.name,pkg.name);
 assert.equal(addon.ui.element,pkg.name);
 assert(existsSync('web'+addon.ui.script));
 const docs=readdirSync('.').filter(f=>f.endsWith('.md'));
-const shots=['accounts','chrome','desktop','mcp','mobile','peers','review','team'].map(name=>name+'.png');
+const shots=['accounts','chrome','desktop','dot','dot-inbox','mcp','mobile','peers','review','team'].map(name=>name+'.png').sort();
 const hashes=new Set();
 for(const path of docs){
   const doc=read(path),ko=path.endsWith('.ko.md'),lang=ko?'ko':'en';
@@ -34,7 +34,7 @@ for(const path of docs){
   }
   for(const [,url] of doc.matchAll(/\]\(([^)\s]+)\)/g)){
     if(url.startsWith('https://'))continue;
-    const [target,fragment]=url.split('#');
+    const [target,fragment]=url.replace(/^#/,path+'#').split('#');
     assert(existsSync(target),path+' missing '+target);
     if(fragment)assert([...read(target).matchAll(/^## (.+)$/gm)].some(m=>m[1].trim().toLowerCase().replaceAll(' ','-')===fragment),path+' broken section '+url);
   }

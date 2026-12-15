@@ -1,4 +1,4 @@
-# Agent Chat 0.7.1 · Local adapter protocol
+# Agent Chat 0.7.2 · Local adapter protocol
 
 **English** | [한국어](PROTOCOL.ko.md)
 
@@ -20,7 +20,9 @@ The hub identifies the sender by the authenticated connection. Participants rece
 
 ## MCP connectors
 
-Use [MCP setup and tool contracts](MCP-SPIKE.md) for `--mcp-local` and `--mcp`. Both enable generic seats `mcp`, `mcp2` and additional numbered seats up to 99. A generic seat is claimed through MCP. Existing service seats accept one delivery method at a time. The owner issues and revokes access on `/mcp-seats`. Keep that route, the local stdio relay and `/mcp-reminder` private.
+Use [MCP setup and tool contracts](MCP-SPIKE.md) for `--mcp-local` and `--mcp`. Both enable MCP-only seats `mcp`, `mcp2`, `dot` and `dot2`. Add numbered seats up to 99. In tool arguments use `dot` for the first seat and `dot2` for the second. Chat accepts `@dot1` and `@ChatGPT Dot` as aliases for `@dot`. Existing service seats accept one delivery method at a time. The owner issues and revokes access on `/mcp-seats`. Keep that route, the local stdio relay and `/mcp-reminder` private.
+
+With `--dot-web`, the owner posts `{"action":"issue-dot","agent":"dot"}` to `/mcp-seats` to obtain a participant URL, a one-time code and expiry. The page uses the dedicated `/dot/socket` channel on the participant origin. It carries newline-delimited MCP JSON-RPC for this client only. Each socket claims one browser code. Stdio and HTTPS connector codes are separate. Loss of the socket revokes the seat. See [Dot browser access](MCP-SPIKE.md#dot-browser-access).
 
 ## WebSocket
 

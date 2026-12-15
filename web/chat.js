@@ -1,7 +1,7 @@
 import {template,studio} from './studio.js';
 import {T,en,localRoster,translateStatic,localLink} from './lang.js';
 import {draft,readReply,emailDraft} from './relay.js';
-import {services,serviceOf} from './accounts.js';
+import {services,serviceOf,mcpOnly} from './accounts.js';
 import {mcpPanel} from './mcp-panel.js';
 const states={queued:T('전달 대기'),working:T('응답 대기'),offered:T('수신 확인 중'),review:T('승인 대기'),uncertain:T('결과 확인 필요'),done:T('완료'),expired:T('기한 만료'),cancelled:T('중지됨')};
 const finished=['done','expired','cancelled'];
@@ -17,7 +17,7 @@ const button=(title,action,cls='')=>{
 class AgentChat extends HTMLElement {
   connectedCallback(){
     let labels={user:T('나'),},names=[],remotePortal=false;
-    const avatar=id=>el('span','avatar '+(serviceOf(id)||id),labels[id]?.slice(0,1)+(serviceOf(id)?labels[id].match(/\d+$/)?.[0]||'':''));
+    const avatar=id=>el('span','avatar '+(serviceOf(id)||id),(serviceOf(id)==='dot'?'D':labels[id]?.slice(0,1))+(serviceOf(id)?labels[id].match(/\d+$/)?.[0]||'':''));
     const shadow=this.shadowRoot||this.attachShadow({mode:'open'});
     const hub=new URL(this.getAttribute('hub')||location.origin);
     const sessionKey='agent-chat-'+hub.origin;
@@ -77,7 +77,7 @@ class AgentChat extends HTMLElement {
         const row=button('',()=>ui.selectAccount(id),'person');row.dataset.service=serviceOf(id);
         const item=el('span');
         const mode=bridges[id]?.status;
-        item.append(el('strong','',labels[id]),el('small','',mode==='error'?T('회신 확인 필요'):active?describe(active):mode==='ready'?T('자동 전송 중'):online.includes(id)?(demo?T('모의 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('직접 전달')));
+        item.append(el('strong','',labels[id]),el('small','',mode==='error'?T('회신 확인 필요'):active?describe(active):mode==='ready'?T('자동 전송 중'):online.includes(id)?(demo?T('모의 접속'):mcpEntries[id]?.joined?T('MCP 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('직접 전달')));
         row.append(avatar(id),item,el('i',online.includes(id)?'online':''));
         row.title=labels[id]+T(' 호출');list.append(row);
       }
@@ -119,7 +119,7 @@ class AgentChat extends HTMLElement {
         const label=el('label'),check=el('input');
         check.type='checkbox';check.value=id;check.checked=team.includes(id);
         check.disabled=!!team.length||!enabled.includes(id)||bridges[id]?.status==='error';check.onchange=update;
-        const state=bridges[id]?.status==='ready'?T('자동 전송 중'):online.includes(id)?(seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('연결 필요');
+        const state=bridges[id]?.status==='ready'?T('자동 전송 중'):online.includes(id)?(mcpEntries[id]?.joined?T('MCP 접속'):seats.includes(id)?T('참여 화면 접속'):T('어댑터 접속')):enabled.includes(id)?T('연결 대기'):T('연결 필요');
         label.append(check,avatar(id),el('strong','',labels[id]),el('small','',state));
         choices.append(label);
       }
@@ -280,6 +280,8 @@ class AgentChat extends HTMLElement {
       for(const agent of names)box.append(memberRow(agent,info));
       box.append(el('p','info',T('참여 링크를 이용하면 다른 기기에서도 계정별로 협업할 수 있습니다.')));
       if(!dialog.open)dialog.showModal();
+      const [target]=ui.targets;
+      if(mcpOnly(target))$('#detail [data-id="'+target+'"]')?.scrollIntoView({block:'nearest'});
     };
     function memberRow(agent,info){
         const issued=seats.includes(agent);
@@ -313,7 +315,7 @@ class AgentChat extends HTMLElement {
           const connect=button(T(entry?.joined?'MCP 접속':entry?'MCP 참가 대기':'MCP 연결'),()=>openMcp(agent),'mcpButton');
           row.append(connect);
           if(entry?.joined)row.append(button(T('시험'),()=>probe([agent])));
-          if(entry||serviceOf(agent)==='mcp')return row;
+          if(entry||mcpOnly(agent))return row;
         }
         if(!issued&&(!exists||bridges[agent]))bridgeControls(agent,row,info);
         if(!bridges[agent]&&serviceOf(agent)!=='pickle'){

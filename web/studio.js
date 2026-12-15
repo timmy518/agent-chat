@@ -1,5 +1,5 @@
 // Agent Chat presentation for ACC Studio users. All room state stays in the hub.
-import {services,serviceOf} from './accounts.js';
+import {services,serviceOf,mcpOnly} from './accounts.js';
 import {T,en} from './lang.js';
 export const template=`
 <link rel="stylesheet" href="/chat.css">
@@ -153,7 +153,7 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
   for(const id of [...groups,'user']){
     const check=el('input');check.type='checkbox';check.checked=true;
     const label=el('label');label.append(check,T(services[id]||'사용자 입력'));filters.append(label);
-    if(id==='mcp'){label.id='mcpFilter';label.hidden=true}
+    if(mcpOnly(id)){label.id=id+'Filter';label.hidden=true}
     check.onchange=()=>{if(check.checked)excluded.delete(id);else excluded.add(id);render()};
   }
   $('#search').oninput=()=>render();$('#statusFilter').onchange=()=>render();
@@ -300,8 +300,8 @@ export function studio(shadow,{el,button,state,render,go,send,note}){
     $('#gear').hidden=!demo;$('#grant').hidden=$('#accountBtn').hidden=$('#invite').hidden=demo;
     $('#dot').classList.toggle('connected',ready);
     $('#badges').replaceChildren();
-    $('#mcpFilter').hidden=!names.includes('mcp');
     for(const service of groups){
+      if(mcpOnly(service))$('#'+service+'Filter').hidden=!names.includes(service);
       const ids=names.filter(id=>serviceOf(id)===service);
       if(!ids.length)continue;
       const b=button('',()=>{work();$('#people [data-service="'+service+'"]')?.scrollIntoView({block:'nearest'})},service);

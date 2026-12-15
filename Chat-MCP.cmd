@@ -10,7 +10,7 @@ if exist node_modules\qrcode-generator\package.json goto start
 call npm.cmd ci --omit=dev --ignore-scripts
 if errorlevel 1 goto fail
 :start
-node cli.js start --mcp-local --port 47889 --data data/mcp-lab --open
+node cli.js start --mcp-local --dot-web --port 47889 --data data/mcp-lab --open
 if not errorlevel 1 exit /b
 :fail
 pause

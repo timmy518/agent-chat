@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID,createHash,randomBytes,randomInt} from 'node:crypto';
 
-import {roster,services,serviceOf,accountId,directory,resolveName} from './web/accounts.js';
+import {roster,services,serviceOf,mcpOnly,accountId,directory,resolveName} from './web/accounts.js';
 export {roster};
 const digest = s => createHash('sha256').update(s).digest('hex');
 
@@ -12,7 +12,7 @@ const validText = (s,max=4000) => typeof s==='string' && !!s.trim() && s.length<
 export function parseMention(value,names=roster) {
   let text=value.trim(), targets=[];
   while(text.startsWith('@')) {
-    const m=text.match(/^@(클로드\s+듀엣\d*|claude\s+duet\d*|[^\s,]+)(?:[\s,]+|$)/iu);
+    const m=text.match(/^@(클로드\s+듀엣\d*|claude\s+duet\d*|(?:(?:chat\s*)?gpt\s*(?:dot|닷)|(?:챗\s*)?지피티\s*닷)\d*|[^\s,]+)(?:[\s,]+|$)/iu);
     const id=m&&resolveName(m[1],names);
     check(id,'호출할 이름을 확인하세요. 본문 중간의 @는 호출하지 않습니다.');
     if (!targets.includes(id)) targets.push(id);
@@ -24,7 +24,7 @@ export const active=['review','queued','offered','working','uncertain'];
 export class Room {
   constructor(file=':memory:',{limit=8,mode='manual',enabled=[],now=Date.now,mcp=false}={}){
     check(Number.isInteger(limit)&&limit>=2&&limit<=100,'호출 예산은 2~100입니다.');
-    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(id=>serviceOf(id)&&serviceOf(id)!=='mcp'));
+    check(['manual','demo'].includes(mode)&&Array.isArray(enabled)&&enabled.every(id=>serviceOf(id)&&!mcpOnly(id)));
     this.mcp=mcp&&mode==='manual';
     this.mode=mode;
     this.limit=limit;
@@ -56,7 +56,7 @@ export class Room {
     this.sql("INSERT OR IGNORE INTO meta VALUES ('id',?)",randomUUID());
     this.id=this.one("SELECT v FROM meta WHERE k='id'").v;
     check(this.one("SELECT v FROM meta WHERE k='mode'").v===mode,'시험과 전달 기록은 각각 다른 폴더에 보관하세요.');
-    for(const id of [...Object.keys(roster),...enabled,...(this.mcp?['mcp','mcp2']:[])])this.sql('INSERT OR IGNORE INTO accounts VALUES (?)',id);
+    for(const id of [...Object.keys(roster),...enabled,...(this.mcp?['mcp','mcp2','dot','dot2']:[])])this.sql('INSERT OR IGNORE INTO accounts VALUES (?)',id);
     this.refreshRoster();
     this.enabled=new Set(mode==='demo'?Object.keys(this.roster):enabled);
     this.change(()=>{
@@ -69,7 +69,7 @@ export class Room {
     });
   }
   refreshRoster(){
-    this.roster=directory(this.all('SELECT id FROM accounts ORDER BY rowid').map(row=>row.id).filter(id=>this.mcp||serviceOf(id)!=='mcp'));
+    this.roster=directory(this.all('SELECT id FROM accounts ORDER BY rowid').map(row=>row.id).filter(id=>this.mcp||!mcpOnly(id)));
   }
   has(id){return typeof id==='string'&&Object.hasOwn(this.roster,id)}
   one(q,...p){return this.db.prepare(q).get(...p)}
@@ -179,7 +179,7 @@ export class Room {
       return {members:ids};
     }
     if(c.op==='addAccount'){
-      check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service)&&(this.mcp||c.service!=='mcp'));
+      check(user&&this.mode==='manual'&&typeof c.service==='string'&&Object.hasOwn(services,c.service)&&(this.mcp||!mcpOnly(c.service)));
       let n=2;
       while(this.has(accountId(c.service,n)))n++;
       check(n<=99,'서비스별 계정은 99개까지입니다.');

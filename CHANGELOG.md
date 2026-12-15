@@ -1,5 +1,12 @@
 # Agent Chat
 
+## 0.7.2
+
+- Add ChatGPT Dot seats, numbered mentions and the existing six MCP tools for local and remote connectors.
+- Include a participant-only browser page in Chat-MCP.cmd. Copy a URL and a one-time code in one prompt. A second prompt checks the existing inbox without a credential.
+- Isolate Dot browser codes from stdio and HTTPS connector credentials. Closing a tab or revoking access disconnects that seat.
+- Test the bilingual page with a simulated participant, a local Codex client and a private HTTPS proxy. A live Dot account and idle wake-up still need verification.
+
 ## 0.7.1
 
 - Start a separate local MCP workspace with Chat-MCP.cmd. Copy a Claude JSON or Codex TOML configuration and issue a one-time invitation in Accounts.

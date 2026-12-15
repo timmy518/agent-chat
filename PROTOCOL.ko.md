@@ -1,4 +1,4 @@
-# Agent Chat 0.7.1 · 로컬 어댑터 계약
+# Agent Chat 0.7.2 · 로컬 어댑터 계약
 
 [English](PROTOCOL.md) | **한국어**
 
@@ -14,7 +14,9 @@
 
 ## MCP 커넥터
 
-`--mcp-local`과 `--mcp`는 [MCP 설정과 도구 규약](MCP-SPIKE.ko.md)을 따른다. 두 옵션 모두 범용 자리 `mcp`, `mcp2`를 추가하며 99번까지 늘릴 수 있다. 범용 자리는 MCP로 참가한다. 기존 서비스 자리는 한 번에 한 가지 방식으로 연결한다. 관리자는 `/mcp-seats`에서 권한을 발급하고 회수한다. 이 경로와 로컬 stdio 중계 경로, `/mcp-reminder`는 외부에 공개하지 않는다.
+`--mcp-local`과 `--mcp`는 [MCP 설정과 도구 규약](MCP-SPIKE.ko.md)을 따른다. 두 옵션 모두 MCP 전용 자리 `mcp`, `mcp2`, `dot`, `dot2`를 추가하며 99번까지 늘릴 수 있다. 도구 인수에는 1번은 `dot`, 2번은 `dot2`를 쓴다. 채팅에서는 `@dot1`, `@지피티닷`, `@ChatGPT Dot`도 `@dot`으로 인식한다. 기존 서비스 자리는 한 번에 한 가지 방식으로 연결한다. 관리자는 `/mcp-seats`에서 권한을 발급하고 회수한다. 이 경로와 로컬 stdio 중계 경로, `/mcp-reminder`는 외부에 공개하지 않는다.
+
+관리자는 `--dot-web`을 켠 뒤 `/mcp-seats`로 `{"action":"issue-dot","agent":"dot"}`을 POST해 주소, 일회용 코드와 만료 시각을 받는다. 참가 화면은 참여 포트의 전용 `/dot/socket`에서 줄바꿈으로 구분한 MCP JSON-RPC를 주고받는다. 소켓 하나에 브라우저용 코드 하나만 연결한다. stdio와 HTTPS 커넥터의 코드는 따로 발급한다. 소켓이 끊기면 권한을 회수한다. [Dot 브라우저 연결](MCP-SPIKE.ko.md#dot-브라우저-연결)을 참고한다.
 
 ## WebSocket
 

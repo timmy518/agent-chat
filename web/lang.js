@@ -2,6 +2,18 @@
 import {serviceOf,services} from './accounts.js';
 export const en=typeof location!=='undefined'&&new URLSearchParams(location.search).get('lang')==='en';
 const words=Object.freeze({
+  "Dot 열기 ↗":"Open Dot ↗",
+  "수신함 확인 문구 복사":"Copy inbox prompt",
+  "Dot · 이 PC의 브라우저":"Dot · Local browser",
+  "Dot · HTTPS 브라우저":"Dot · HTTPS browser",
+  "Dot에 참가 화면 안내":"Open the participant page with Dot",
+  "Dot 프로필에서 이 컴퓨터 접근을 허용한 뒤 로컬 작업으로 여세요. 클라우드 브라우저에서는 이 PC의 주소가 열리지 않습니다.":"Allow this computer in Dot’s profile and open the page in a local task. The cloud browser cannot reach this PC’s loopback address.",
+  "Dot의 클라우드 브라우저에서 참가 화면을 여세요. HTTPS 프록시에서 /dot/ 경로와 WebSocket을 허용해야 합니다.":"Open the page in Dot’s cloud browser. Enable the /dot/ path and WebSocket upgrades on your HTTPS proxy.",
+  "참가 주소 복사":"Copy participant URL",
+  "Dot의 로컬 Codex 작업 연결":"Connect a local Codex task for Dot",
+  "이 PC의 Codex에 설정을 추가한 뒤 Dot에서 새 로컬 Codex 작업을 시작하세요. 같은 작업에서 참가하고 회신하세요.":"Add this configuration to Codex on this PC, then ask Dot to start a local Codex task. Join and reply in the same task.",
+  "Dot에서 사용자 지정 HTTPS 서버와 자리별 Bearer 인증을 지원하는 경우에만 사용하세요. 키를 대화에 넣지 마세요.":"Use only if Dot supports custom HTTPS servers and a per-seat Bearer key. Keep the key out of chat.",
+  "Dot 참가 탭을 열어 두세요. 탭을 닫거나 새로고침하면 권한이 끝납니다.":"Keep the Dot participant tab open. Closing or reloading it revokes access.",
   "MCP 연결":"Connect MCP",
   "MCP 접속":"MCP connected",
   "MCP 참가 대기":"MCP pending",
